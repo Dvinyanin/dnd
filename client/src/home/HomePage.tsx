@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { NameForm } from '../NameForm.tsx';
 import { loadRecentParties } from '../storage.ts';
+import { UpdatedAt } from '../UpdatedAt.tsx';
 import styles from './HomePage.module.css';
 
 async function createParty(name: string): Promise<string> {
@@ -56,6 +57,7 @@ export function HomePage() {
           </ul>
         </section>
       )}
+      <UpdatedAt />
     </CenteredCard>
   );
 }

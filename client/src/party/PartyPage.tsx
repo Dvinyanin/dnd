@@ -6,6 +6,7 @@ import { DicePanel } from '../dice/DicePanel.tsx';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
 import { saveRecentParty } from '../storage.ts';
+import { UpdatedAt } from '../UpdatedAt.tsx';
 import { canFollow } from './follow.ts';
 import { NameInput } from './NameInput.tsx';
 import {
@@ -219,6 +220,7 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
                 </li>
               ))}
             </ul>
+            <UpdatedAt />
           </footer>
         </aside>
 
