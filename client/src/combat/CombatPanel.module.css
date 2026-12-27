@@ -3,6 +3,10 @@
   gap: 6px;
 }
 
+.roll {
+  border-color: var(--accent);
+}
+
 .next {
   flex: 1;
   border-color: var(--accent);

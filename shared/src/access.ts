@@ -27,7 +27,7 @@ export function canControl(
 }
 
 export function canAct(
-  { nodes, characters }: PartyState,
+  { nodes, characters, combat }: PartyState,
   action: Action,
   actor: Pick<Actor, 'userId' | 'isMaster'>,
 ): boolean {
@@ -39,6 +39,15 @@ export function canAct(
   switch (action.type) {
     case 'dice.roll':
       return true;
+    case 'combat.rollInitiative':
+      return (
+        canControlAll(action.ids) &&
+        action.ids.every(
+          (id) =>
+            combat?.participantIds.includes(id) &&
+            find(id)?.initiative === null,
+        )
+      );
     case 'character.damage':
       return canControlAll(action.ids);
     case 'character.update':

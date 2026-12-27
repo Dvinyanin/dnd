@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { User } from '@dnd/shared';
 import { InvitePage } from './account/InvitePage.tsx';
+import { ResetPage } from './account/ResetPage.tsx';
 import { SessionContext } from './account/session.ts';
 import { SignInForm } from './account/SignInForm.tsx';
 import { getErrorText, request } from './api.ts';
@@ -33,6 +34,9 @@ export function App() {
 
   if (user === undefined) return null;
 
+  const resetToken = getPathId('reset');
+  if (resetToken) return <ResetPage token={resetToken} />;
+
   const inviteToken = getPathId('invite');
   if (inviteToken) {
     return <InvitePage token={inviteToken} user={user} onSignIn={setUser} />;
@@ -44,6 +48,8 @@ export function App() {
         <SignInForm onSignIn={setUser} />
         <p>
           Нет аккаунта? Попросите приглашение у того, кто уже играет на сайте.
+          Забыли пароль? Попросите администратора сайта прислать ссылку для
+          сброса.
         </p>
       </CenteredCard>
     );

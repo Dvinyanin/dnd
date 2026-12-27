@@ -25,6 +25,8 @@ export type User = {
   isSystem: boolean;
 };
 
+export type UserSummary = Pick<User, 'id' | 'login' | 'name'>;
+
 export type Member = {
   id: string;
   name: string;

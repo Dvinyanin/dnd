@@ -293,6 +293,8 @@ test('nothing but signing in works without an account', async () => {
     ['POST', `/api/parties/${partyId}/images`],
     ['POST', `/api/parties/${partyId}/mcp`],
     ['POST', '/api/invites'],
+    ['GET', '/api/users'],
+    ['POST', `/api/users/${admin.id}/password-reset`],
     ['GET', '/api/images/missing'],
     ['PUT', '/api/me/name'],
   ];
@@ -604,6 +606,41 @@ test('a player changes only assigned characters', async () => {
   expect((await post(`${path}/agent-key`, bob)).status).toBe(403);
 });
 
+test('a player rolls initiative once and only for an own hero', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const player = await join(bob, partyId);
+  const roll = (...ids: string[]) =>
+    player.client.emitWithAck('act', { type: 'combat.rollInitiative', ids });
+  const forbidden = { ok: false, error: 'forbidden' };
+  const setUp: Action[] = [
+    createSheet,
+    { type: 'node.setOpen', id: sheet.id, open: true },
+    createGoblin('goblin-01', sheet.id),
+    createGoblin('hero-0001', sheet.id),
+    { type: 'character.assign', ids: ['hero-0001'], playerId: bob.id },
+  ];
+  for (const action of setUp) await master.client.emitWithAck('act', action);
+  expect(await roll('hero-0001')).toEqual(forbidden);
+
+  const start: Action = { type: 'combat.start', ids: ['goblin-01'] };
+  await master.client.emitWithAck('act', start);
+  expect(await roll('hero-0001')).toEqual(forbidden);
+  const add: Action = { type: 'combat.add', ids: ['hero-0001'] };
+  await master.client.emitWithAck('act', add);
+
+  expect(await roll('goblin-01')).toEqual(forbidden);
+  expect(await roll('hero-0001', 'goblin-01')).toEqual(forbidden);
+  expect(await roll('hero-0001')).toEqual({ ok: true });
+  expect(await roll('hero-0001')).toEqual(forbidden);
+  const { joined } = await join(bob, partyId);
+  expect(joined.ok && joined.party.state.log.at(-1)).toMatchObject({
+    kind: 'initiative',
+    author: 'Bob',
+  });
+});
+
 test('a player uploads a portrait only for an assigned character', async () => {
   const partyId = await createParty(address, admin);
   const master = await join(admin, partyId);
@@ -683,6 +720,71 @@ test('signing out and a new password close open pages', async () => {
 
   await post('/api/sign-out', bob);
   await vi.waitFor(() => expect(first.client.connected).toBe(false));
+});
+
+async function createReset({ id }: TestUser): Promise<string> {
+  const response = await post(`/api/users/${id}/password-reset`, admin);
+  return ((await response.json()) as { token: string }).token;
+}
+
+const resetPassword = (token: string, password: string) =>
+  post(`/api/password-resets/${token}`, undefined, { password });
+
+test('a reset link sets a new password once and closes old sessions', async () => {
+  const partyId = await createParty(address, admin);
+  const bob = await addMember(partyId, 'Bob');
+  const page = await join(bob, partyId);
+  const replaced = await createReset(bob);
+  const token = await createReset(bob);
+  const path = `/api/password-resets/${token}`;
+  expect(await (await send(address, 'GET', path)).json()).toEqual({
+    login: 'bob',
+  });
+  expect((await resetPassword(replaced, 'new-password')).status).toBe(410);
+  expect((await resetPassword(token, 'short')).status).toBe(400);
+
+  const both = await Promise.all([
+    resetPassword(token, 'new-password'),
+    resetPassword(token, 'new-password'),
+  ]);
+  expect(new Set(both.map(({ status }) => status))).toEqual(
+    new Set([200, 410]),
+  );
+  await vi.waitFor(() => expect(page.client.connected).toBe(false));
+  expect((await send(address, 'GET', '/api/parties', bob)).status).toBe(401);
+  expect((await send(address, 'GET', path)).status).toBe(410);
+
+  const signIn = (password: string) =>
+    post('/api/sign-in', undefined, { login: 'bob', password });
+  expect((await signIn('password')).status).toBe(401);
+  expect((await signIn('new-password')).status).toBe(200);
+});
+
+test('a reset link stops working after a day or a changed password', async () => {
+  const bob = await register(address, await invite(address, admin), 'Bob');
+  const changed = await createReset(bob);
+  const body = { current: 'password', password: 'new-password' };
+  await send(address, 'PUT', '/api/me/password', { ...bob, body });
+  expect((await resetPassword(changed, 'other-password')).status).toBe(410);
+
+  const expired = await createReset(bob);
+  const db = new DatabaseSync(joinPath(dataDir, 'dnd.sqlite'));
+  db.prepare('UPDATE password_resets SET expires_at = ?').run(Date.now() - 1);
+  db.close();
+  expect((await resetPassword(expired, 'other-password')).status).toBe(410);
+});
+
+test('only the system user makes reset links, and not for itself', async () => {
+  const bob = await register(address, await invite(address, admin), 'Bob');
+  const users = await send(address, 'GET', '/api/users', admin);
+  expect(await users.json()).toEqual([
+    { id: bob.id, login: 'bob', name: 'Bob' },
+  ]);
+  expect((await send(address, 'GET', '/api/users', bob)).status).toBe(403);
+  const path = (id: string) => `/api/users/${id}/password-reset`;
+  expect((await post(path(bob.id), bob)).status).toBe(403);
+  expect((await post(path(admin.id), admin)).status).toBe(404);
+  expect((await post(path('nobody'), admin)).status).toBe(404);
 });
 
 test('parties made before accounts go to the system user', async () => {

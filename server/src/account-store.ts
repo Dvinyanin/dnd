@@ -1,12 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { NewAccount, User } from '@dnd/shared';
+import type { NewAccount, User, UserSummary } from '@dnd/shared';
 import { checkPassword, hashPassword } from './password.ts';
 import { createToken, hashToken } from './tokens.ts';
+import { runTransaction } from './transaction.ts';
 
 const day = 24 * 60 * 60 * 1000;
 
 export const sessionMs = 180 * day;
+
+export const passwordResetMs = day;
 
 export type Session = { id: string; user: User };
 
@@ -32,6 +35,11 @@ export function createAccountStore(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users (id),
+      expires_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS password_resets (
+      user_id TEXT PRIMARY KEY REFERENCES users (id),
+      id TEXT NOT NULL UNIQUE,
       expires_at INTEGER NOT NULL
     ) STRICT;
   `);
@@ -60,6 +68,21 @@ export function createAccountStore(db: DatabaseSync) {
     'DELETE FROM sessions WHERE user_id = ? AND id <> ?',
   );
 
+  const selectOrdinary = db.prepare(
+    'SELECT id, login, name FROM users WHERE is_system = 0',
+  );
+  const upsertReset = db.prepare(
+    'INSERT OR REPLACE INTO password_resets (user_id, id, expires_at) VALUES (?, ?, ?)',
+  );
+  const selectReset = db.prepare(
+    `SELECT users.* FROM password_resets JOIN users
+     ON users.id = password_resets.user_id
+     WHERE password_resets.id = ? AND password_resets.expires_at > ?`,
+  );
+  const deleteReset = db.prepare(
+    'DELETE FROM password_resets WHERE user_id = ?',
+  );
+
   const isLoginTaken = (login: string) =>
     selectByLogin.get(login) !== undefined;
 
@@ -80,6 +103,12 @@ export function createAccountStore(db: DatabaseSync) {
   ) => {
     updatePassword.run(passwordHash, userId);
     deleteOtherSessions.run(userId, keptSessionId);
+    deleteReset.run(userId);
+  };
+
+  const getPasswordResetUser = (token: string): User | null => {
+    const row = selectReset.get(hashToken(token), Date.now());
+    return row ? toUser(row) : null;
   };
 
   return {
@@ -99,6 +128,34 @@ export function createAccountStore(db: DatabaseSync) {
 
     async setPassword(userId: string, password: string, sessionId: string) {
       savePassword(userId, await hashPassword(password), sessionId);
+    },
+
+    getOrdinaryUsers: (): UserSummary[] =>
+      selectOrdinary
+        .all()
+        .map(({ id, login, name }) => ({
+          id: String(id),
+          login: String(login),
+          name: String(name),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+
+    createPasswordReset(userId: string): string {
+      const token = createToken();
+      upsertReset.run(userId, hashToken(token), Date.now() + passwordResetMs);
+      return token;
+    },
+
+    getPasswordResetUser,
+
+    async resetPassword(token: string, password: string): Promise<User | null> {
+      if (!getPasswordResetUser(token)) return null;
+      const hash = await hashPassword(password);
+      return runTransaction(db, () => {
+        const user = getPasswordResetUser(token);
+        if (user) savePassword(user.id, hash);
+        return user;
+      });
     },
 
     rename(userId: string, name: string) {

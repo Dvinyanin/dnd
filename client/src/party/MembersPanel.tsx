@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Member } from '@dnd/shared';
-import { InviteButton } from '../account/InviteButton.tsx';
+import { LinkButton } from '../account/LinkButton.tsx';
 import { getErrorText, request, type ApiResult } from '../api.ts';
 import styles from './MembersPanel.module.css';
 import { useParty } from './party-context.ts';
@@ -82,7 +82,9 @@ export function MembersPanel() {
             Ссылка для одного человека, действует 7 дней. Если у него ещё нет
             аккаунта, он зарегистрируется по ней же.
           </p>
-          <InviteButton
+          <LinkButton
+            page="invite"
+            label="Ссылка-приглашение"
             path={`/api/parties/${partyId}/invites`}
             text="Создать приглашение"
           />

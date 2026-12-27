@@ -13,8 +13,16 @@ type DropTarget = { id: string; after: boolean };
 const getIds = (characters: Character[]) => characters.map(({ id }) => id);
 
 export function CombatPanel() {
-  const { state, sheetId, selectedIds, isMaster, canControl, act, select } =
-    useParty();
+  const {
+    state,
+    userId,
+    sheetId,
+    selectedIds,
+    isMaster,
+    canControl,
+    act,
+    select,
+  } = useParty();
   const { combat, characters } = state;
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
@@ -62,6 +70,15 @@ export function CombatPanel() {
   const withoutInitiative = order.filter(
     ({ initiative }) => initiative === null,
   );
+  const mine = withoutInitiative.filter(({ playerId }) => playerId === userId);
+  const awaited = withoutInitiative.filter(
+    ({ playerId }) => playerId && playerId !== userId,
+  );
+  const mastered = withoutInitiative.filter(
+    (character) => !awaited.includes(character),
+  );
+  const rollInitiative = (fighters: Character[]) =>
+    act({ type: 'combat.rollInitiative', ids: getIds(fighters) });
   const newcomers = here.filter(
     ({ id }) => !combat.participantIds.includes(id),
   );
@@ -119,20 +136,37 @@ export function CombatPanel() {
       <section>
         <h3>{combat.round === 0 ? 'Подготовка' : `Раунд ${combat.round}`}</h3>
         {isMaster && combat.round === 0 && (
-          <p>Впишите инициативу или бросьте её за тех, у кого пусто.</p>
+          <p>
+            Впишите инициативу или бросьте её за тех, у кого пусто. За своих
+            героев игроки бросают сами.
+          </p>
         )}
-        {isMaster && withoutInitiative.length > 0 && (
-          <button
-            onClick={() =>
-              act({
-                type: 'combat.rollInitiative',
-                ids: withoutInitiative.map(({ id }) => id),
-              })
-            }
-          >
-            Бросить инициативу ({withoutInitiative.length})
+        {isMaster && mastered.length > 0 && (
+          <button onClick={() => rollInitiative(mastered)}>
+            Бросить инициативу ({mastered.length})
           </button>
         )}
+        {isMaster && awaited.length > 0 && (
+          <>
+            <p>
+              Ждём бросков игроков: {awaited.map(({ name }) => name).join(', ')}
+              .
+            </p>
+            <button onClick={() => rollInitiative(awaited)}>
+              Бросить за игроков ({awaited.length})
+            </button>
+          </>
+        )}
+        {!isMaster &&
+          mine.map((character) => (
+            <button
+              key={character.id}
+              className={styles.roll}
+              onClick={() => rollInitiative([character])}
+            >
+              Бросить инициативу: {character.name}
+            </button>
+          ))}
         {!isMaster && combat.round > 0 && !combat.currentId && (
           <p>Ходит кто-то, кого вы не видите.</p>
         )}

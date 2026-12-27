@@ -5,7 +5,7 @@ import {
   nameSchema,
   passwordSchema,
 } from '@dnd/shared';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { AccountStore } from './account-store.ts';
 import { AccessError, getMember, getSession, signIn, signOut } from './auth.ts';
@@ -28,6 +28,8 @@ const changePasswordSchema = z.strictObject({
   password: passwordSchema,
 });
 
+const resetPasswordSchema = z.strictObject({ password: passwordSchema });
+
 const masterSchema = z.strictObject({ isMaster: z.boolean() });
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -44,7 +46,15 @@ type PartyParams = { Params: { partyId: string } };
 
 type MemberParams = { Params: { partyId: string; userId: string } };
 
-type InviteParams = { Params: { token: string } };
+type TokenParams = { Params: { token: string } };
+
+type UserParams = { Params: { userId: string } };
+
+function checkSystemUser(request: FastifyRequest) {
+  if (!getSession(request).user.isSystem) {
+    throw new AccessError(403, 'forbidden');
+  }
+}
 
 export function addAccountRoutes(
   app: FastifyInstance,
@@ -124,6 +134,47 @@ export function addAccountRoutes(
     },
   );
 
+  app.get('/api/users', (request) => {
+    checkSystemUser(request);
+    return accounts.getOrdinaryUsers();
+  });
+
+  app.post<UserParams>(
+    '/api/users/:userId/password-reset',
+    { config: limitTo(30, '1 hour') },
+    (request, reply) => {
+      checkSystemUser(request);
+      const user = accounts.get(request.params.userId);
+      if (!user || user.isSystem) throw new AccessError(404, 'not-found');
+      return reply
+        .code(201)
+        .send({ token: accounts.createPasswordReset(user.id) });
+    },
+  );
+
+  app.get<TokenParams>(
+    '/api/password-resets/:token',
+    { config: { isPublic: true, ...limitTo(60, '10 minutes') } },
+    (request) => {
+      const user = accounts.getPasswordResetUser(request.params.token);
+      if (!user) throw new AccessError(410, 'no-reset');
+      return { login: user.login };
+    },
+  );
+
+  app.post<TokenParams>(
+    '/api/password-resets/:token',
+    { config: { isPublic: true, ...limitTo(20, '10 minutes') } },
+    async (request, reply) => {
+      const { password } = parse(resetPasswordSchema, request.body);
+      const user = await accounts.resetPassword(request.params.token, password);
+      if (!user) throw new AccessError(410, 'no-reset');
+      realtime.closeEndedSessions();
+      signIn(request, reply, accounts, user);
+      return { user };
+    },
+  );
+
   app.post(
     '/api/invites',
     { config: limitTo(30, '1 hour') },
@@ -147,7 +198,7 @@ export function addAccountRoutes(
     },
   );
 
-  app.get<InviteParams>(
+  app.get<TokenParams>(
     '/api/invites/:token',
     { config: { isPublic: true, ...limitTo(60, '10 minutes') } },
     (request) => {
@@ -157,7 +208,7 @@ export function addAccountRoutes(
     },
   );
 
-  app.post<InviteParams>('/api/invites/:token/accept', (request) => {
+  app.post<TokenParams>('/api/invites/:token/accept', (request) => {
     const { user } = getSession(request);
     const { token } = request.params;
     const invite = members.getInvite(token);

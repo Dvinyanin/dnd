@@ -4,7 +4,8 @@ import { request } from '../api.ts';
 import { NameInput } from '../party/NameInput.tsx';
 import styles from './account.module.css';
 import { AccountForm } from './AccountForm.tsx';
-import { InviteButton } from './InviteButton.tsx';
+import { LinkButton } from './LinkButton.tsx';
+import { PasswordResetSection } from './PasswordResetSection.tsx';
 import { useSession } from './session.ts';
 
 export function AccountSection() {
@@ -33,8 +34,14 @@ export function AccountSection() {
           По ссылке один человек сможет зарегистрироваться и создавать свои
           партии. Чтобы позвать в партию, откройте её и панель «Участники».
         </p>
-        <InviteButton path="/api/invites" text="Создать приглашение" />
+        <LinkButton
+          path="/api/invites"
+          page="invite"
+          text="Создать приглашение"
+          label="Ссылка-приглашение"
+        />
       </section>
+      {user.isSystem && <PasswordResetSection />}
       <section className={styles.section}>
         <h2>Аккаунт</h2>
         {editing === 'name' ? (

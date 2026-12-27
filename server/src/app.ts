@@ -285,7 +285,7 @@ export async function createApp({
 
   if (existsSync(clientDist)) {
     await app.register(fastifyStatic, { root: clientDist });
-    for (const url of ['/p/:partyId', '/invite/:token']) {
+    for (const url of ['/p/:partyId', '/invite/:token', '/reset/:token']) {
       app.get(url, (_, reply) =>
         reply.header('Referrer-Policy', 'no-referrer').sendFile('index.html'),
       );
