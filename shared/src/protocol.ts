@@ -12,7 +12,8 @@ export type JoinResult =
   | { ok: false; error: 'invalid' | 'not-found' };
 
 export type ActionResult =
-  { ok: true } | { ok: false; error: ActionErrorCode | 'not-joined' };
+  | { ok: true }
+  | { ok: false; error: ActionErrorCode | 'not-joined' };
 
 export type ServerToClientEvents = {
   action: (

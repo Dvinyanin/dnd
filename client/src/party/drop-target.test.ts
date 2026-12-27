@@ -1,5 +1,5 @@
 import type { TreeNode } from '@dnd/shared';
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { getDropPlace, getDropPosition } from './drop-target.ts';
 
 const node = (

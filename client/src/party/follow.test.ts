@@ -1,5 +1,5 @@
 import { emptyLive } from '@dnd/shared';
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { canFollow } from './follow.ts';
 
 const follows = (followingId: string | null) => ({ ...emptyLive, followingId });

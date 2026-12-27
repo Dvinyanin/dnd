@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { canGroup, withGroups } from './groups.ts';
 
 const a = { id: 'a', groupId: 'one' };

@@ -14,7 +14,8 @@ import { io, type Socket } from 'socket.io-client';
 import { createId } from '../create-id.ts';
 
 export type ActionError =
-  Extract<ActionResult, { ok: false }>['error'] | 'offline';
+  | Extract<ActionResult, { ok: false }>['error']
+  | 'offline';
 
 export type PartyView = {
   status: 'connecting' | 'online' | 'not-found';

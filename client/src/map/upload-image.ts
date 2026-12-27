@@ -1,10 +1,15 @@
 import { maxImageBytes, type MapImage } from '@dnd/shared';
 
 export type UploadError =
-  'too-large' | 'unsupported' | 'storage-full' | 'too-often' | 'failed';
+  | 'too-large'
+  | 'unsupported'
+  | 'storage-full'
+  | 'too-often'
+  | 'failed';
 
 export type UploadResult =
-  { ok: true; image: MapImage } | { ok: false; error: UploadError };
+  | { ok: true; image: MapImage }
+  | { ok: false; error: UploadError };
 
 export const uploadErrorTexts: Record<UploadError, string> = {
   'too-large': 'Картинка больше 20 МБ. Уменьшите её или сохраните в WebP.',

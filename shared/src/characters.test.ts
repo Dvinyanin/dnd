@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vite-plus/test';
 import { rollAction, type PartyAction } from './actions.ts';
 import { applyAction } from './apply-action.ts';
 import type { Character } from './character.ts';

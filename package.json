@@ -15,20 +15,18 @@
     "build": "npm run build -w client",
     "start": "npm run start -w server",
     "typecheck": "npm run typecheck --workspaces",
-    "lint": "eslint .",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
-    "test": "vitest run",
+    "lint": "vp lint .",
+    "format": "vp fmt .",
+    "format:check": "vp fmt --check .",
+    "test": "vp test run",
     "hash-password": "npm run hash-password -w server"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
     "concurrently": "^10.1.0",
-    "eslint": "^10.17.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "prettier": "^3.10.3",
-    "typescript": "~6.0",
-    "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "typescript": "^7.1.2",
+    "vite-plus": "1.12.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   }
 }

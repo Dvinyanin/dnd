@@ -4,7 +4,8 @@ import { checkPassword, hashPassword, isPasswordHash } from './password.ts';
 import { createToken } from './tokens.ts';
 
 export type SystemUser = { login: string } & (
-  { password: string } | { passwordHash: string }
+  | { password: string }
+  | { passwordHash: string }
 );
 
 async function getHash(input: SystemUser, currentHash: string | null) {

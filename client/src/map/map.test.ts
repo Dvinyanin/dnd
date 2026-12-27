@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { defaultGrid, snapToGrid } from '@dnd/shared';
 import { fitCamera, getArea, showArea, zoomAt } from './camera.ts';
 import { calibrate, getGridLines } from './grid.ts';

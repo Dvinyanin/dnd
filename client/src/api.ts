@@ -1,5 +1,6 @@
 export type ApiResult<T> =
-  { ok: true; data: T } | { ok: false; status: number };
+  | { ok: true; data: T }
+  | { ok: false; status: number };
 
 export async function request<T = unknown>(
   method: string,

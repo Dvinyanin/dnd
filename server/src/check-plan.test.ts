@@ -1,5 +1,5 @@
 import { planSchema } from '@dnd/shared';
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import { checkPlan } from './check-plan.ts';
 
 const check = (plan: object) =>

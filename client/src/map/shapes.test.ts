@@ -1,5 +1,5 @@
 import { maxLinePoints, transformDrawing, type Drawing } from '@dnd/shared';
-import { expect, test } from 'vitest';
+import { expect, test } from 'vite-plus/test';
 import type { Point } from './camera.ts';
 import {
   getConePoints,

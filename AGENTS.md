@@ -14,7 +14,7 @@ Node 24 or newer. Run everything from the repository root.
 
 - `npm run dev`: server on port 3000 and the Vite client on port 5173, which proxies `/api` and `/socket.io` to the server.
 - `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default), `DATA_DIR` the data folder (`data/`). `ADMIN_LOGIN` (`admin` by default) and `ADMIN_PASSWORD` set the system user; `ADMIN_PASSWORD_HASH` (made by `npm run hash-password`) replaces the password where it must not be stored in plain text. Without them the first start creates `admin` and prints a random password.
-- `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting).
+- `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting). `npx vp check` does the three at once.
 - `npm test`: all tests. One file: `npm test -- server/src/app.test.ts`; one test: add `-t "part of the name"`.
 - Add a dependency to a package with `npm i <name> -w client` (or `server`, `shared`).
 
@@ -71,7 +71,8 @@ How the packages fit together:
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
-- TypeScript stays at 6.0 until `typescript-eslint` supports 7.
+- The toolchain is [Vite+](https://viteplus.dev) (`vp`): Vite, Vitest, Oxlint and Oxfmt in one `vite-plus` package. Lint, format and test settings are in the root `vite.config.ts`, the build of the client in `client/vite.config.ts`. Import `defineConfig` from `vite-plus` and test functions from `vite-plus/test`, not from `vite` and `vitest`. To update it, run `npx --package=vite-plus@<version> vp migrate --no-interactive --no-hooks --no-agent --no-editor`, which also updates the `vite` alias in `overrides`.
+- After `vp check --fix` or `vp lint --fix` read the diff: some fixes change code, not only its style.
 
 ## Deployment
 

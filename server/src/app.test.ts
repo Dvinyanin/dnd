@@ -11,7 +11,7 @@ import {
   type ServerToClientEvents,
   type TreeNode,
 } from '@dnd/shared';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { createAccountStore } from './account-store.ts';
 import { createApp } from './app.ts';
 import { hashPassword } from './password.ts';

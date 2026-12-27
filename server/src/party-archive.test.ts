@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { Action, PartyState } from '@dnd/shared';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vite-plus/test';
 import { ZipFile } from 'yazl';
 import { createApp } from './app.ts';
 import { openSocket, signInAsSystem, systemUser } from './test-users.ts';

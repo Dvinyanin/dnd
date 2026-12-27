@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vite-plus/test';
 import type { PartyAction } from './actions.ts';
 import { applyAction as apply, maxNodes } from './apply-action.ts';
 import { defaultGrid, heightFeet } from './map.ts';
