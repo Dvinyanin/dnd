@@ -45,6 +45,14 @@ How the packages fit together:
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
 - TypeScript stays at 6.0 until `typescript-eslint` supports 7.
 
+## Deployment
+
+A push to `master` that passes the checks is deployed to https://dndtavern.duckdns.org (`.github/workflows/ci.yml`): GitHub builds the image, pushes it to `ghcr.io/dvinyanin/dnd` tagged with the commit hash, and passes the hash over SSH to `/opt/dnd/deploy.sh` on the server. If the new version doesn't become healthy, the script returns the previous one.
+
+- The SSH key in the `DEPLOY_KEY` secret can only run that script.
+- The files in `deploy/` are not updated by a deploy: after changing them, copy them to `/opt/dnd` by hand.
+- The server also runs a VPN and has 1 GB of RAM without swap. Keep the memory limits in `deploy/compose.yml`, don't build on the server, and leave port 80, UDP 443 and other containers and images alone.
+
 ## Design
 
 ### Sheets
