@@ -25,7 +25,7 @@ export class ImageError extends Error {
 
 export type ImageStore = ReturnType<typeof createImageStore>;
 
-function limitBytes(max: number) {
+export function limitBytes(max: number) {
   let size = 0;
   const stream = new Transform({
     transform(chunk: Buffer, _, done) {
@@ -98,7 +98,16 @@ export function createImageStore(
     }
   };
 
+  const removeFile = async (id: string) => {
+    remove.run(id);
+    await rm(pathOf(id), { force: true });
+  };
+
   return {
+    limits,
+
+    checkSpace,
+
     async add(
       partyId: string,
       source: Readable,
@@ -139,10 +148,12 @@ export function createImageStore(
     async removeUnused(usedIds: Set<string>, minAgeMs: number) {
       for (const row of selectOlder.all(Date.now() - minAgeMs)) {
         const id = String(row.id);
-        if (usedIds.has(id)) continue;
-        remove.run(id);
-        await rm(pathOf(id), { force: true });
+        if (!usedIds.has(id)) await removeFile(id);
       }
+    },
+
+    async remove(ids: string[]) {
+      for (const id of ids) await removeFile(id);
     },
   };
 }

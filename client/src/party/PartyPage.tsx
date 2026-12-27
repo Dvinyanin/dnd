@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentPanel } from '../agent/AgentPanel.tsx';
+import { BestiaryPanel } from '../bestiary/BestiaryPanel.tsx';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { CharacterPanel } from '../characters/CharacterPanel.tsx';
 import { CombatPanel } from '../combat/CombatPanel.tsx';
@@ -186,6 +187,13 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
               text={`${location.origin}/p/${partyId}`}
               label="Скопировать ссылку"
             />
+            <a
+              href={`/api/parties/${partyId}/export`}
+              download
+              title="Сохранить листы, карты и персонажей в файл"
+            >
+              Скачать партию
+            </a>
           </header>
 
           <SheetTree
@@ -250,6 +258,7 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
             {panel !== null && panel !== 'map' && (
               <SidePanel label={panels[panel]}>
                 {panel === 'characters' && <CharacterPanel />}
+                {panel === 'bestiary' && <BestiaryPanel />}
                 {panel === 'combat' && <CombatPanel />}
                 {panel === 'dice' && <DicePanel />}
                 {panel === 'agent' && <AgentPanel />}

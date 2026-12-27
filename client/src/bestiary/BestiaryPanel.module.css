@@ -1,0 +1,66 @@
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.filters input {
+  grid-column: 1 / -1;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  border-color: transparent;
+  text-align: left;
+}
+
+.item[aria-expanded='true'] {
+  background: var(--selected);
+}
+
+.item span:first-child {
+  flex: 1;
+}
+
+.challenge {
+  color: var(--muted);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 8px 16px;
+}
+
+.add {
+  display: flex;
+  gap: 6px;
+}
+
+.panel .add input {
+  width: 64px;
+}
+
+.add button {
+  flex: 1;
+}
+
+.panel .notes {
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

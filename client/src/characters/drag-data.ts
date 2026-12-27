@@ -1,7 +1,7 @@
 import type { DragEvent } from 'react';
 
 export type DragSource = {
-  kind: 'character' | 'template';
+  kind: 'character' | 'template' | 'monster';
   id: string;
 };
 

@@ -20,3 +20,19 @@
 .recent a {
   overflow-wrap: anywhere;
 }
+
+.import {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.import button {
+  color: var(--text);
+}
+
+.import .error {
+  color: var(--error);
+}

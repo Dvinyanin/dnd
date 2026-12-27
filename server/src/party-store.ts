@@ -3,15 +3,17 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   ActionError,
   applyAction,
-  createPartyState,
   getUsedImageIds,
   restorePartyState,
   type ActionContext,
   type Party,
   type PartyAction,
+  type PartyState,
 } from '@dnd/shared';
 
-const maxStateLength = 2_000_000;
+export const maxStateLength = 2_000_000;
+
+export const createPartyId = () => randomBytes(16).toString('base64url');
 
 export type PartyStore = ReturnType<typeof createPartyStore>;
 
@@ -47,9 +49,8 @@ export function createPartyStore(db: DatabaseSync) {
   return {
     get,
 
-    create(name: string): string {
-      const id = randomBytes(16).toString('base64url');
-      insert.run(id, JSON.stringify(createPartyState(name)));
+    create(state: PartyState, id = createPartyId()): string {
+      insert.run(id, JSON.stringify(state));
       return id;
     },
 

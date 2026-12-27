@@ -136,6 +136,40 @@ test('an uploaded map is not replaced without an explicit flag', async () => {
   expect((await getState()).nodes[0]?.map?.image).toBeUndefined();
 });
 
+test('an image uploaded by the agent becomes the map of a sheet', async () => {
+  const sheetId = await createSheet();
+  const response = await fetch(`${address}/api/parties/${partyId}/images`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'image/png' },
+    body: Buffer.from('89504e470d0a1a0a00000000', 'hex'),
+  });
+  const { id: imageId } = (await response.json()) as { id: string };
+  const input = { sheetId, imageId, width: 1200, height: 800, widthFeet: 150 };
+
+  const missing = await call('set_map_image', {
+    ...input,
+    imageId: 'missing-0001',
+  });
+  expect(missing.failed).toBe(true);
+  expect(missing.text).toContain('Upload the file first');
+  expect((await getState()).nodes[0]?.map).toBeUndefined();
+
+  await run('set_map_image', { ...input, grid: { offsetX: 2 } });
+  expect((await getState()).nodes[0]?.map).toMatchObject({
+    image: { id: imageId, width: 1200, height: 800 },
+    widthFeet: 150,
+    grid: { cellFeet: 5, offsetX: 2 },
+  });
+
+  const refused = await call('set_map_image', { ...input, widthFeet: 90 });
+  expect(refused.failed).toBe(true);
+  expect(refused.text).toContain('replaceMap');
+  expect((await getState()).nodes[0]?.map?.widthFeet).toBe(150);
+
+  await run('set_map_image', { ...input, widthFeet: 90, replaceMap: true });
+  expect((await getState()).nodes[0]?.map?.widthFeet).toBe(90);
+});
+
 test('opponents are numbered, snapped to cells and fight', async () => {
   const sheetId = await createSheet();
   const created = await run<{ id: string; name: string }[]>(
@@ -221,6 +255,30 @@ test('templates give new characters their fields', async () => {
     ['Волк 2', 11, 13],
     ['Вожак', 20, 13],
   ]);
+});
+
+test('monsters come from the bestiary with their stats', async () => {
+  const { total, monsters } = await run<{
+    total: number;
+    monsters: { id: string }[];
+  }>('search_bestiary', { query: 'owlbear' });
+  expect(total).toBe(1);
+  await run('create_characters', {
+    characters: [{ monsterId: monsters[0]?.id, count: 2 }],
+  });
+  const { characters } = await getState();
+  expect(
+    characters.map(({ name, hp, ac, sizeFeet }) => [name, hp, ac, sizeFeet]),
+  ).toEqual([
+    ['Совомедведь 1', 59, 13, 10],
+    ['Совомедведь 2', 59, 13, 10],
+  ]);
+  expect(characters[0]?.notes).toContain('Мультиатака');
+
+  const unknown = await call('create_characters', {
+    characters: [{ monsterId: 'nobody' }],
+  });
+  expect(unknown.failed).toBe(true);
 });
 
 test('drawings are placed in feet from their first point', async () => {

@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import {
+  createFromMonster,
   heightFeet,
   sizes,
   snapToGrid,
@@ -18,6 +19,7 @@ import {
 } from '@dnd/shared';
 import type Konva from 'konva';
 import { Circle, Image, Layer, Rect, Shape, Stage } from 'react-konva';
+import { loadBestiary } from '../bestiary/load-bestiary.ts';
 import { fromTemplate, getStats } from '../characters/character-tools.ts';
 import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
@@ -447,14 +449,15 @@ export function MapView({
     party.select([]);
   };
 
-  const handleDrop = (event: ReactDragEvent<HTMLDivElement>) => {
+  const handleDrop = async (event: ReactDragEvent<HTMLDivElement>) => {
     const source = getDragSource(event);
     if (!source) return;
     event.preventDefault();
     const box = event.currentTarget.getBoundingClientRect();
     const point = toFeet(event.clientX - box.left, event.clientY - box.top);
+    const snap = grid.snap !== event.altKey;
     const getPlace = (sizeFeet: number) =>
-      grid.snap !== event.altKey ? snapToGrid(point, sizeFeet, grid) : point;
+      snap ? snapToGrid(point, sizeFeet, grid) : point;
 
     if (source.kind === 'character') {
       const character = state.characters.find(({ id }) => id === source.id);
@@ -467,15 +470,21 @@ export function MapView({
       });
       return party.select([id]);
     }
-    const template = state.templates.find(({ id }) => id === source.id);
-    if (!template) return;
     const names = state.characters.map(({ name }) => name);
-    const character = {
-      ...fromTemplate(template, names),
-      place: { sheetId: sheet.id, ...getPlace(template.sizeFeet) },
+    const create = (character: Character) => {
+      const place = { sheetId: sheet.id, ...getPlace(character.sizeFeet) };
+      act({ type: 'character.create', character: { ...character, place } });
+      party.select([character.id]);
     };
-    act({ type: 'character.create', character });
-    party.select([character.id]);
+
+    if (source.kind === 'monster') {
+      const monsters = await loadBestiary();
+      const monster = monsters.find(({ id }) => id === source.id);
+      if (monster) create(createFromMonster(createId(), monster, names));
+      return;
+    }
+    const template = state.templates.find(({ id }) => id === source.id);
+    if (template) create(fromTemplate(template, names));
   };
 
   const drawGrid = (context: Konva.Context) => {

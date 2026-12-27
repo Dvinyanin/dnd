@@ -1,18 +1,22 @@
 import { randomBytes } from 'node:crypto';
+import { bestiary } from '@dnd/shared/bestiary';
 import {
   ActionError,
   characterSchema,
   colorSchema,
   coordinateSchema,
   createCharacter,
+  createFromMonster,
   createFromTemplate,
   defaultGrid,
   diceSchema,
+  findMonsters,
   getNextName,
   getTurnOrder,
   gridSchema,
   idSchema,
   idsSchema,
+  mapImageSchema,
   nameSchema,
   planSchema,
   pointSchema,
@@ -31,6 +35,7 @@ import {
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { checkPlan } from './check-plan.ts';
+import type { ImageStore } from './image-store.ts';
 import type { PartyStore } from './party-store.ts';
 import type { Realtime } from './realtime.ts';
 
@@ -161,10 +166,13 @@ function findSheet(state: PartyState, sheetId: string): TreeNode {
   return sheet;
 }
 
+const monsterTypes = [...new Set(bestiary.map(({ type }) => type))];
+
 export function registerTools(
   server: McpServer,
   partyId: string,
   parties: PartyStore,
+  images: ImageStore,
   realtime: Realtime,
 ) {
   const getState = () => {
@@ -350,6 +358,52 @@ export function registerTools(
   );
 
   tool(
+    'set_map_image',
+    'delete',
+    'Puts an uploaded image on a sheet as its map. First send the file (PNG, JPEG or WebP, up to 20 MB) as the body of a POST request with its Content-Type to the address of this MCP endpoint with /images instead of /mcp at the end: the answer has the id of the image. Do this before placing characters, because the grid moves with the scale. Drawings and tokens stay.',
+    {
+      sheetId: idSchema,
+      imageId: mapImageSchema.shape.id,
+      width: mapImageSchema.shape.width.describe('Of the file, in pixels'),
+      height: mapImageSchema.shape.height.describe('Of the file, in pixels'),
+      widthFeet: widthFeetSchema.describe(
+        'The width of the whole image in feet, margins included',
+      ),
+      grid: gridSchema
+        .partial()
+        .optional()
+        .describe(
+          'Offsets are in feet. If the image has its own grid, match it and pass visible: false',
+        ),
+      replaceMap: z
+        .boolean()
+        .default(false)
+        .describe('Needed if the sheet already has a map'),
+    },
+    ({ sheetId, imageId, width, height, widthFeet, grid, replaceMap }) => {
+      const { map } = findSheet(getState(), sheetId);
+      if (map && !replaceMap) {
+        throw new Error(
+          'This sheet already has a map. Nothing was changed. Use another sheet, or ask the user and pass replaceMap.',
+        );
+      }
+      if (!images.get(imageId)) {
+        throw new Error(
+          'There is no image with this id. Nothing was changed. Upload the file first.',
+        );
+      }
+      act(
+        {
+          type: 'map.setImage',
+          id: sheetId,
+          image: { id: imageId, width, height },
+        },
+        { type: 'map.configure', id: sheetId, widthFeet, grid },
+      );
+    },
+  );
+
+  tool(
     'configure_map',
     'change',
     'Changes the grid of a sheet or the width of its map in feet. For an uploaded image the width sets its scale.',
@@ -395,6 +449,45 @@ export function registerTools(
   );
 
   tool(
+    'search_bestiary',
+    'read',
+    'Finds standard D&D 5e monsters (SRD 5.1) by name, type and challenge rating. Returns up to 50 of them and the total number found. Put a found id into monsterId of create_characters.',
+    {
+      query: z
+        .string()
+        .max(100)
+        .optional()
+        .describe('Part of the Russian or English name'),
+      type: z.enum(monsterTypes).optional(),
+      minChallenge: z.number().min(0).max(30).optional(),
+      maxChallenge: z.number().min(0).max(30).optional(),
+      details: z
+        .boolean()
+        .default(false)
+        .describe('Return the full stat blocks, for the first 5 only'),
+    },
+    ({ details, ...filter }) => {
+      const found = findMonsters(bestiary, filter);
+      return {
+        total: found.length,
+        monsters: details
+          ? found.slice(0, 5)
+          : found
+              .slice(0, 50)
+              .map(({ id, name, nameEn, type, challenge, maxHp, ac }) => ({
+                id,
+                name,
+                nameEn,
+                type,
+                challenge,
+                maxHp,
+                ac,
+              })),
+      };
+    },
+  );
+
+  tool(
     'create_characters',
     'change',
     'Creates characters: opponents, allies, heroes. Several of the same kind get numbers in their names. Without positions they wait in the list and are not on the map.',
@@ -406,6 +499,13 @@ export function registerTools(
             templateId: idSchema
               .optional()
               .describe('Take the fields that are not given from a template'),
+            monsterId: z
+              .string()
+              .max(64)
+              .optional()
+              .describe(
+                'The same from the bestiary: an id from search_bestiary',
+              ),
             count: z.int().min(1).max(50).default(1),
             positions: z
               .array(pointSchema)
@@ -423,17 +523,25 @@ export function registerTools(
       const names = state.characters.map(({ name }) => name);
       const sheet = sheetId ? findSheet(state, sheetId) : null;
       const created = characters.flatMap(
-        ({ templateId, count, positions, ...profile }) => {
+        ({ templateId, monsterId, count, positions, ...profile }) => {
           const template = state.templates.find(({ id }) => id === templateId);
           if (templateId && !template) throw new ActionError('not-found');
           if (positions.length > 0 && !sheet)
             throw new Error('Positions need sheetId.');
+          const monster = bestiary.find(({ id }) => id === monsterId);
+          if (monsterId && !monster) throw new Error('No such monsterId.');
           const total = Math.max(count, positions.length);
           return Array.from({ length: total }, (_, index): Character => {
             const base = template
               ? createFromTemplate(createId(), template, names)
-              : createCharacter(createId(), profile.role ?? 'enemy');
-            const name = profile.name ?? template?.name ?? roleNames[base.role];
+              : monster
+                ? createFromMonster(createId(), monster, names)
+                : createCharacter(createId(), profile.role ?? 'enemy');
+            const name =
+              profile.name ??
+              template?.name ??
+              monster?.name ??
+              roleNames[base.role];
             const numbered = total > 1 || !profile.name || names.includes(name);
             const position = positions[index];
             const limit = profile.maxHp ?? profile.hp ?? base.maxHp;

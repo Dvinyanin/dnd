@@ -4,6 +4,7 @@ import { NameForm } from '../NameForm.tsx';
 import { loadRecentParties } from '../storage.ts';
 import { UpdatedAt } from '../UpdatedAt.tsx';
 import styles from './HomePage.module.css';
+import { ImportParty } from './ImportParty.tsx';
 
 async function createParty(name: string): Promise<string> {
   const response = await fetch('/api/parties', {
@@ -45,6 +46,7 @@ export function HomePage() {
           Не удалось создать партию. Попробуйте позже.
         </p>
       )}
+      <ImportParty />
       {recentParties.length > 0 && (
         <section className={styles.recent}>
           <h2>Недавние</h2>

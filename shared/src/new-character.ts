@@ -1,4 +1,5 @@
 import type { Character, CharacterTemplate, Role } from './character.ts';
+import type { Monster } from './monster.ts';
 
 export const roleNames: Record<Role, string> = {
   hero: 'Герой',
@@ -81,5 +82,23 @@ export function createFromTemplate(
     initiative: null,
     locked: false,
     place: null,
+  };
+}
+
+export function createFromMonster(
+  id: string,
+  monster: Monster,
+  names: string[],
+): Character {
+  const { name, sizeFeet, maxHp, ac, initiativeBonus, notes } = monster;
+  return {
+    ...createCharacter(id, 'enemy'),
+    name: getNextName(name, names),
+    sizeFeet,
+    hp: maxHp,
+    maxHp,
+    ac,
+    initiativeBonus,
+    notes,
   };
 }

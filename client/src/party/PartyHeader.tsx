@@ -2,6 +2,7 @@ import styles from './PartyHeader.module.css';
 
 export const panels = {
   characters: 'Персонажи',
+  bestiary: 'Бестиарий',
   combat: 'Бой',
   dice: 'Кубики',
   map: 'Карта',

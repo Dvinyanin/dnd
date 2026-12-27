@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors. The "Design" section also describes what is not built yet: player roles.
+Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it. The "Design" section also describes what is not built yet: player roles.
 
 ## Commands
 
@@ -60,10 +60,12 @@ How the packages fit together:
 - What isn't saved (open sheet, visible area, who follows whom, a token being dragged, the ruler) is the user's `Live` state (`shared/src/live.ts`), sent in the `live` event without a revision. "Show to everyone" is the `show` event.
 - A new field in the party state needs a default in `restorePartyState` (`shared/src/party.ts`), because saved parties don't have it.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
+- The bestiary is `shared/src/bestiary.json`: 334 monsters of the SRD 5.1 in Russian, edited by hand. The numbers come from an open database, the translation is our own, and `bestiary-license.md` next to it names the sources: the license requires it. Import it from `@dnd/shared/bestiary`, not from `@dnd/shared`, and in the client only through `loadBestiary`: it is half a megabyte and loads when needed. A monster becomes an ordinary character, its stat block goes into the notes.
 - Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. Images that no sheet, character or template uses are deleted when the server starts, after a day.
+- A party is saved to a zip (`party.json` and `images/`) and loaded from it as a new party: `shared/src/party-file.ts` checks the state, `server/src/party-archive.ts` reads and writes the zip as streams, because memory is limited. A new field in the party state must be added to the schema in `party-file.ts`, or files with it are rejected. One import runs at a time.
 - The map camera (`client/src/map/camera.ts`) stores zoom as the image width in screen pixels, so changing the width in feet moves the grid but not the picture. Everything drawn on the map uses feet.
 - The map of a sheet is either an uploaded image or a plan (`shared/src/plan.ts`): areas, walls and doors in feet, drawn by `client/src/map/PlanShape.tsx`. Check `map.plan` or `map.image` before using one of them.
-- MCP is `/api/parties/:partyId/mcp`, without sessions: `server/src/mcp.ts` creates a server for each request, `server/src/mcp-tools.ts` holds the tools. They change the party through `act` from `server/src/realtime.ts`, the same function the sockets use; several actions in one `act` are applied all or none.
+- MCP is `/api/parties/:partyId/mcp`, without sessions: `server/src/mcp.ts` creates a server for each request, `server/src/mcp-tools.ts` holds the tools. They change the party through `act` from `server/src/realtime.ts`, the same function the sockets use; several actions in one `act` are applied all or none. Files don't go through MCP: an agent uploads a map image over HTTP and passes its id to `set_map_image`.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.

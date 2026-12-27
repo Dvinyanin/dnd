@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bestiary": "./src/bestiary.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p ."
   },
