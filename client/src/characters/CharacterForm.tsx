@@ -13,6 +13,7 @@ import { CommitField } from '../CommitField.tsx';
 import { imageTypes, uploadErrorTexts } from '../map/upload-image.ts';
 import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
+import { IconPicker } from '../icons/IconPicker.tsx';
 import { colors } from './character-tools.ts';
 import styles from './characters.module.css';
 import { uploadPortrait } from './portrait.ts';
@@ -155,6 +156,16 @@ export function CharacterForm({ character }: { character: Character }) {
               />
             ))}
           </div>
+        </>
+      )}
+      {canEdit && (
+        <>
+          <IconPicker
+            iconId={character.iconId}
+            color={character.color}
+            hiddenByPortrait={character.portraitId !== null}
+            onPick={(iconId) => update({ iconId })}
+          />
           <div className={styles.buttons}>
             <button onClick={() => fileInput.current?.click()}>
               {character.portraitId ? 'Сменить портрет' : 'Портрет'}

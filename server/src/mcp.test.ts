@@ -328,6 +328,19 @@ test('monsters come from the bestiary with their stats', async () => {
   expect(unknown.failed).toBe(true);
 });
 
+test('characters get icons from the list', async () => {
+  const icons = await run<Record<string, Record<string, string>>>('list_icons');
+  const ids = Object.values(icons).flatMap((group) => Object.keys(group));
+  expect(ids).toContain('wizard-face');
+  await run('create_characters', { characters: [{ iconId: 'wizard-face' }] });
+  expect((await getState()).characters[0]?.iconId).toBe('wizard-face');
+
+  const unknown = await call('create_characters', {
+    characters: [{ iconId: 'nothing' }],
+  });
+  expect(unknown.failed).toBe(true);
+});
+
 test('drawings are placed in feet from their first point', async () => {
   const sheetId = await createSheet();
   const { ids } = await run<{ ids: string[] }>('add_drawings', {

@@ -7,6 +7,7 @@ import {
   createCharacter,
   createPartyState,
   emptyLive,
+  maxPortraitBytes,
   type Action,
   type ServerToClientEvents,
   type TreeNode,
@@ -561,6 +562,11 @@ test('a player changes only assigned characters', async () => {
       changes: { notes: 'Potion', conditions: ['Prone'] },
     },
     {
+      type: 'character.update',
+      ids: ['hero-0001'],
+      changes: { iconId: 'wizard-face', portraitId: 'image-0001' },
+    },
+    {
       type: 'character.place',
       sheetId: sheet.id,
       places: [{ id: 'hero-0001', x: 10, y: 10 }],
@@ -575,6 +581,7 @@ test('a player changes only assigned characters', async () => {
   const forbidden: Action[] = [
     { type: 'character.damage', ids: ['hero-0001', 'goblin-01'], amount: 2 },
     { type: 'character.update', ids: ['hero-0001'], changes: { maxHp: 99 } },
+    { type: 'character.update', ids: ['goblin-01'], changes: { iconId: null } },
     {
       type: 'character.place',
       sheetId: sheet.id,
@@ -595,6 +602,32 @@ test('a player changes only assigned characters', async () => {
   const path = `/api/parties/${partyId}`;
   expect((await send(address, 'GET', `${path}/export`, bob)).status).toBe(403);
   expect((await post(`${path}/agent-key`, bob)).status).toBe(403);
+});
+
+test('a player uploads a portrait only for an assigned character', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const upload = async (size: number) => {
+    const body = Buffer.alloc(size);
+    body.write('89504e470d0a1a0a', 'hex');
+    const response = await fetch(`${address}/api/parties/${partyId}/images`, {
+      method: 'POST',
+      headers: { cookie: bob.cookie, 'Content-Type': 'image/png' },
+      body,
+    });
+    return response.status;
+  };
+  expect(await upload(100)).toBe(403);
+
+  const character = createCharacter('hero-0001', 'hero');
+  const setUp: Action[] = [
+    { type: 'character.create', character },
+    { type: 'character.assign', ids: [character.id], playerId: bob.id },
+  ];
+  for (const action of setUp) await master.client.emitWithAck('act', action);
+  expect(await upload(100)).toBe(201);
+  expect(await upload(maxPortraitBytes + 1)).toBe(413);
 });
 
 test('showing a closed sheet opens it, and only a master can do it', async () => {

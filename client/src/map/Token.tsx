@@ -1,6 +1,7 @@
 import type { Character } from '@dnd/shared';
 import type Konva from 'konva';
-import { Circle, Group, Image, Line, Rect, Text } from 'react-konva';
+import { Circle, Group, Image, Line, Path, Rect, Text } from 'react-konva';
+import { iconViewSize, useIconPath } from '../icons/use-icon-path.ts';
 import type { Point } from './camera.ts';
 import { useImage } from './use-image.ts';
 
@@ -44,6 +45,27 @@ function Portrait({ id }: { id: string }) {
   );
 }
 
+const iconSize = 40;
+
+function TokenIcon({ path, color }: { path: string; color: string }) {
+  const scale = iconSize / iconViewSize;
+  return (
+    <Group
+      listening={false}
+      clipFunc={(context) => context.arc(0, 0, 26.5, 0, Math.PI * 2)}
+    >
+      <Path
+        data={path}
+        x={-iconSize / 2}
+        y={-iconSize / 2}
+        scaleX={scale}
+        scaleY={scale}
+        fill={color}
+      />
+    </Group>
+  );
+}
+
 export function Token({
   character,
   position,
@@ -59,6 +81,7 @@ export function Token({
   onDragEnd,
 }: TokenProps) {
   const { name, color, hp, maxHp, conditions, portraitId } = character;
+  const iconPath = useIconPath(portraitId ? null : character.iconId);
   const scale = character.sizeFeet / designSize;
   const labelScale = getLabelScale(character.sizeFeet);
 
@@ -102,6 +125,8 @@ export function Token({
       <Circle radius={28} fill="#1c2128" stroke={color} strokeWidth={3} />
       {portraitId ? (
         <Portrait key={portraitId} id={portraitId} />
+      ) : iconPath ? (
+        <TokenIcon path={iconPath} color={color} />
       ) : (
         <Text
           listening={false}

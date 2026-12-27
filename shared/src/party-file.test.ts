@@ -45,6 +45,17 @@ test('fields missing in an old file get defaults', () => {
   expect(readPartyFile(JSON.stringify(file))).toEqual(createPartyState('Old'));
 });
 
+test('characters saved before icons get none', () => {
+  const { iconId, ...hero } = createCharacter('hero-0001', 'hero');
+  const { initiative, locked, place, ...template } = hero;
+  void [iconId, initiative, locked, place];
+  const old = { name: 'Old', characters: [hero], templates: [template] };
+  const file = { format: 'dnd-party', version: 1, state: old };
+  const restored = readPartyFile(JSON.stringify(file));
+  expect(restored?.characters[0]?.iconId).toBeNull();
+  expect(restored?.templates[0]?.iconId).toBeNull();
+});
+
 test('files of another kind or version are rejected', () => {
   expect(readPartyFile('not json')).toBeNull();
   expect(readPartyFile(JSON.stringify(state))).toBeNull();

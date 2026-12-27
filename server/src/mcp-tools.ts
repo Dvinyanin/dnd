@@ -14,8 +14,10 @@ import {
   getNextName,
   getTurnOrder,
   gridSchema,
+  iconGroups,
   idSchema,
   idsSchema,
+  isIconId,
   mapImageSchema,
   nameSchema,
   planSchema,
@@ -68,6 +70,11 @@ const profileShape = {
   name: nameSchema,
   role: role.describe('hero is a player character'),
   color: colorSchema,
+  iconId: z
+    .string()
+    .refine(isIconId, 'No such icon: call list_icons')
+    .nullable()
+    .describe('The picture on the token: an id from list_icons, or null'),
   sizeFeet: z
     .literal(sizes.map(({ feet }) => feet))
     .describe('2.5 tiny, 5 small or medium, 10 large, 15 huge, 20 gargantuan'),
@@ -151,6 +158,7 @@ function summarize({ notes: text, ...character }: Character) {
     ac: rest.ac,
     initiativeBonus: rest.initiativeBonus,
     sizeFeet: rest.sizeFeet,
+    iconId: rest.iconId,
     conditions: rest.conditions,
   };
   return {
@@ -524,6 +532,20 @@ export function registerTools(
   );
 
   tool(
+    'list_icons',
+    'read',
+    'Icons for the tokens of characters: classes, townsfolk, animals, monsters. Characters from the bestiary already have one. Put a found id into iconId.',
+    {},
+    () =>
+      Object.fromEntries(
+        iconGroups.map(({ name, icons }) => [
+          name,
+          Object.fromEntries(icons.map((icon) => [icon.id, icon.name])),
+        ]),
+      ),
+  );
+
+  tool(
     'create_characters',
     'change',
     'Creates characters: opponents, allies, heroes. Several of the same kind get numbers in their names. Without positions they wait in the list and are not on the map.',
@@ -711,7 +733,7 @@ export function registerTools(
   tool(
     'assign_characters',
     'change',
-    'Gives characters to a player, who can then move them and change their hit points, conditions and notes, or takes them back. Assigned characters are visible to all players.',
+    'Gives characters to a player, who can then move them and change their hit points, conditions, notes and picture, or takes them back. Assigned characters are visible to all players.',
     {
       ids: idsSchema,
       playerId: idSchema

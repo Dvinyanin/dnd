@@ -9,6 +9,7 @@ import {
 import { setDragSource } from '../characters/drag-data.ts';
 import { useCharacterActions } from '../characters/use-character-actions.ts';
 import { createId } from '../create-id.ts';
+import { Icon } from '../icons/Icon.tsx';
 import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
 import panelStyles from '../SidePanel.module.css';
@@ -100,7 +101,8 @@ export function BestiaryPanel() {
                   setDragSource(event, { kind: 'monster', id: monster.id })
                 }
               >
-                <span>{monster.name}</span>
+                <Icon id={monster.iconId} size={22} />
+                <span className={styles.name}>{monster.name}</span>
                 <span className={styles.challenge} title="Опасность">
                   {formatChallenge(monster.challenge)}
                 </span>

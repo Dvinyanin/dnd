@@ -114,12 +114,13 @@ export function createImageStore(
       partyId: string,
       source: Readable,
       declaredSize: number,
+      maxBytes = limits.fileBytes,
     ): Promise<string> {
-      if (declaredSize > limits.fileBytes) throw new ImageError('too-large');
+      if (declaredSize > maxBytes) throw new ImageError('too-large');
       checkSpace(partyId, declaredSize);
       const id = randomBytes(16).toString('base64url');
       const temporaryPath = `${pathOf(id)}.part`;
-      const limiter = limitBytes(limits.fileBytes);
+      const limiter = limitBytes(maxBytes);
       try {
         await pipeline(
           source,

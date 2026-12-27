@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   createPartyState,
   maxImageBytes,
+  maxPortraitBytes,
   nameSchema,
   type PartyState,
 } from '@dnd/shared';
@@ -191,6 +192,7 @@ export async function createApp({
     partyId: string,
     request: FastifyRequest<{ Body: Readable }>,
     reply: FastifyReply,
+    maxBytes?: number,
   ) => {
     if (!request.headers['content-type']?.startsWith('image/')) {
       return reply.code(415).send({ error: 'unsupported' });
@@ -200,6 +202,7 @@ export async function createApp({
         partyId,
         request.body,
         Number(request.headers['content-length'] ?? 0),
+        maxBytes,
       );
       return await reply.code(201).send({ id });
     } catch (error) {
@@ -218,8 +221,13 @@ export async function createApp({
     },
     (request, reply) => {
       const { partyId } = request.params;
-      getMember(request, members, partyId, 'master');
-      return saveImage(partyId, request, reply);
+      const { id, isMaster } = getMember(request, members, partyId, 'player');
+      if (isMaster) return saveImage(partyId, request, reply);
+      const characters = parties.get(partyId)?.state.characters ?? [];
+      if (!characters.some(({ playerId }) => playerId === id)) {
+        throw new AccessError(403, 'forbidden');
+      }
+      return saveImage(partyId, request, reply, maxPortraitBytes);
     },
   );
 

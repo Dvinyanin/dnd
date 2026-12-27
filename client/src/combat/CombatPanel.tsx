@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { getTurnOrder, type Character } from '@dnd/shared';
+import { Avatar } from '../characters/Avatar.tsx';
 import { HpBar } from '../characters/HpBar.tsx';
 import { HpControls } from '../characters/HpControls.tsx';
 import { CommitField } from '../CommitField.tsx';
@@ -189,6 +190,7 @@ export function CombatPanel() {
                 value={character.initiative?.toString() ?? ''}
                 onCommit={(text) => handleInitiative(character, text)}
               />
+              <Avatar character={character} />
               <button
                 className={styles.character}
                 onClick={() => select([character.id])}

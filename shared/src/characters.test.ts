@@ -17,6 +17,7 @@ const character = (
   name: id,
   role: 'enemy',
   color: '#ff0000',
+  iconId: null,
   portraitId: null,
   sizeFeet: 5,
   hp: 10,

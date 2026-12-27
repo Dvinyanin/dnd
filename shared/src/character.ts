@@ -11,6 +11,10 @@ const profileShape = {
   name: nameSchema,
   role: z.enum(roles),
   color: colorSchema,
+  iconId: z
+    .string()
+    .regex(/^[a-z0-9-]{1,64}$/)
+    .nullable(),
   portraitId: idSchema.nullable(),
   sizeFeet: z.number().min(1).max(100),
   hp: hitPoints,

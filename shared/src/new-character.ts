@@ -47,6 +47,7 @@ export function createCharacter(id: string, role: Role): Character {
     name: roleNames[role],
     role,
     color: roleColors[role],
+    iconId: null,
     portraitId: null,
     sizeFeet: 5,
     hp: 10,
@@ -90,10 +91,11 @@ export function createFromMonster(
   monster: Monster,
   names: string[],
 ): Character {
-  const { name, sizeFeet, maxHp, ac, initiativeBonus, notes } = monster;
+  const { name, iconId, sizeFeet, maxHp, ac, initiativeBonus, notes } = monster;
   return {
     ...createCharacter(id, 'enemy'),
     name: getNextName(name, names),
+    iconId,
     sizeFeet,
     hp: maxHp,
     maxHp,

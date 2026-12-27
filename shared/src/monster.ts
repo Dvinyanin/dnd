@@ -8,6 +8,7 @@ export type Monster = {
   maxHp: number;
   ac: number;
   initiativeBonus: number;
+  iconId: string;
   notes: string;
 };
 

@@ -6,6 +6,7 @@ export * from './apply-action.ts';
 export * from './character.ts';
 export * from './combat.ts';
 export * from './drawing.ts';
+export * from './icons.ts';
 export * from './ids.ts';
 export * from './live.ts';
 export * from './log.ts';

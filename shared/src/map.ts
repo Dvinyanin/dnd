@@ -3,6 +3,8 @@ import type { MapPlan } from './plan.ts';
 
 export const maxImageBytes = 20 * 1024 * 1024;
 
+export const maxPortraitBytes = 512 * 1024;
+
 export const widthFeetLimits = { min: 1, max: 100_000 };
 
 export const gridLimits = {

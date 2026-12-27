@@ -7,6 +7,7 @@ import {
   type Role,
 } from '@dnd/shared';
 import { useParty } from '../party/party-context.ts';
+import { Avatar } from './Avatar.tsx';
 import { CharacterForm } from './CharacterForm.tsx';
 import {
   createCharacter,
@@ -108,10 +109,7 @@ export function CharacterPanel() {
                   setDragSource(event, { kind: 'character', id: character.id })
                 }
               >
-                <span
-                  className={styles.dot}
-                  style={{ background: character.color }}
-                />
+                <Avatar character={character} />
                 <span className={styles.name}>{character.name}</span>
                 <span className={styles.place}>{describePlace(character)}</span>
                 <HpBar character={character} />
@@ -170,10 +168,7 @@ export function CharacterPanel() {
                     setDragSource(event, { kind: 'template', id: template.id })
                   }
                 >
-                  <span
-                    className={styles.dot}
-                    style={{ background: template.color }}
-                  />
+                  <Avatar character={template} />
                   <span className={styles.name}>{template.name}</span>
                   <span className={styles.place}>{template.maxHp} HP</span>
                 </button>

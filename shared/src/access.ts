@@ -10,7 +10,14 @@ export type Actor = {
   isMaster: boolean;
 };
 
-const playerFields = new Set(['hp', 'tempHp', 'conditions', 'notes']);
+const playerFields = new Set([
+  'hp',
+  'tempHp',
+  'conditions',
+  'notes',
+  'iconId',
+  'portraitId',
+]);
 
 export function canControl(
   character: Character | undefined,

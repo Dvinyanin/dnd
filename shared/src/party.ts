@@ -55,6 +55,14 @@ export function restorePartyState(
           }
         : node,
     ),
+    characters: state.characters.map((item) => ({
+      ...item,
+      iconId: item.iconId ?? null,
+    })),
+    templates: state.templates.map((item) => ({
+      ...item,
+      iconId: item.iconId ?? null,
+    })),
   };
 }
 

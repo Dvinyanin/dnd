@@ -18,6 +18,7 @@ const token = {
   name: 'Elf',
   role: 'hero' as const,
   color: '#00ff00',
+  iconId: null,
   portraitId: null,
   sizeFeet: 5,
   hp: 10,

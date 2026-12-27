@@ -2,6 +2,7 @@ import { expect, test } from 'vite-plus/test';
 import { bestiary } from './bestiary.ts';
 import { characterSchema } from './character.ts';
 import { findMonsters, formatChallenge } from './monster.ts';
+import { iconGroups, isIconId } from './icons.ts';
 import { createFromMonster, sizes } from './new-character.ts';
 
 const find = (filter: Parameters<typeof findMonsters>[1]) =>
@@ -13,9 +14,16 @@ test('every monster makes a valid character', () => {
     const character = createFromMonster('character-0001', monster, []);
     expect(characterSchema.safeParse(character).error).toBeUndefined();
     expect(feet).toContain(monster.sizeFeet);
+    expect(isIconId(monster.iconId), monster.id).toBe(true);
   }
   expect(new Set(bestiary.map(({ id }) => id)).size).toBe(bestiary.length);
   expect(new Set(bestiary.map(({ name }) => name)).size).toBe(bestiary.length);
+});
+
+test('icons differ in ids and names', () => {
+  const icons = iconGroups.flatMap((group) => group.icons);
+  expect(new Set(icons.map(({ id }) => id)).size).toBe(icons.length);
+  expect(new Set(icons.map(({ name }) => name)).size).toBe(icons.length);
 });
 
 test('a character from the bestiary is a numbered enemy with full hit points', () => {
@@ -28,6 +36,7 @@ test('a character from the bestiary is a numbered enemy with full hit points', (
     hp: 7,
     maxHp: 7,
     ac: 15,
+    iconId: 'goblin-head',
     initiativeBonus: 2,
     place: null,
   });
