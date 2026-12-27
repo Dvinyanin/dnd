@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: accounts by invitation, password reset links, owners, game masters and players of a party, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, animated dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it.
+Working now: accounts by invitation, password reset links, owners, game masters and players of a party, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens, character sheets, experience and a library of templates, a bestiary, a spell reference, hidden characters, combat with surprise, animated dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it.
 
 ## Commands
 
@@ -23,6 +23,7 @@ Node 24 or newer. Run everything from the repository root.
 - Interface texts are in Russian; code, tests and this file are in English.
 - Put a rule about the party into `shared` (an action or a function next to it), so that the server, the client and MCP share it.
 - Ask before committing or pushing: a push to `master` updates the live site. Check a deploy only when asked to.
+- Add a change that users notice to `CHANGELOG.md`, in Russian and in their words, without technical details.
 - Update this file when a change makes something in it wrong, or when the next agent would need to know it.
 
 A change is ready when:
@@ -58,12 +59,14 @@ How the packages fit together:
 - A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
 - Random results come only from the server: `rollAction` in `shared/src/actions.ts` turns a client action (a dice roll, initiative) into a `PartyAction` with the results before it is applied and broadcast. `applyAction` must stay deterministic: the author and time come in its context.
 - The dice animation (`client/src/dice`) only shows results that are already in the log: the client passes new log entries to `useDiceThrows` when an action arrives, so a new kind of log entry with dice needs a case in `createThrow` and `LogText`. `getFrame` computes the motion backwards from the resting position, so a die always stops on its value.
-- Roles: `canAct` and `getPlayerState` in `shared/src/access.ts` decide what a player may do and see. The server checks `canAct` for every action. Masters get actions as they are. Players get the same action when applying it to their filtered state gives the right result, otherwise a `changes` event with the changed parts of the filtered state (`getPlayerChanges`). A new field with something players must not see has to be filtered in `getPlayerState`, a new action that players may do has to be allowed in `canAct`: everything else is forbidden to them.
+- Two different things are called a sheet. A sheet of the map is a node of the tree (`node.*`, `map.*`, `sheetId`). A character sheet is `character.sheet` (`shared/src/character-sheet.ts`, actions `sheet.*`, the interface in `client/src/character-sheet`).
+- Roles: `canAct` and `getPlayerState` in `shared/src/access.ts` decide what a player may do and see. The server checks `canAct` for every action. Masters get actions as they are. Players get the same action when applying it to their filtered state gives the right result, otherwise a `changes` event with the changed parts of the filtered state (`getPlayerChanges`). The filtered state is different for every player: a character sheet goes only to the player of that character and to masters. A new field with something players must not see has to be filtered in `getPlayerState`, a new action that players may do has to be allowed in `canAct`: everything else is forbidden to them.
 - Accounts: `server/src/account-store.ts` (users, sessions), `server/src/member-store.ts` (members of parties, invitations, agent keys), `server/src/account-routes.ts`. Every route under `/api/` needs a session unless it has `isPublic` in its config, and a route of a party calls `getMember` with the needed role. Tokens are stored as hashes. Nobody can restore a forgotten password: the system user makes a link (`password_resets`) for a day and one use, a changed password cancels it. After changing members call `realtime.updateMembers`, or open pages keep their old rights.
 - What isn't saved (open sheet, visible area, who follows whom, a token being dragged, the ruler) is the user's `Live` state (`shared/src/live.ts`), sent in the `live` event without a revision. "Show to everyone" is the `show` event.
 - A new field in the party state needs a default in `restorePartyState` (`shared/src/party.ts`), because saved parties don't have it.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
 - The bestiary is `shared/src/bestiary.json`: 334 monsters of the SRD 5.1 in Russian, edited by hand. The numbers come from an open database, the translation is our own, and `bestiary-license.md` next to it names the sources: the license requires it. Import it from `@dnd/shared/bestiary`, not from `@dnd/shared`, and in the client only through `loadBestiary`: it is half a megabyte and loads when needed. A monster becomes an ordinary character, its stat block goes into the notes.
+- The spell reference is `shared/src/spells.json`: 319 spells of the SRD 5.1 with parameters and our own Russian names, without descriptions, imported from `@dnd/shared/spells` and loaded through `loadSpells`. Links in it and in the bestiary lead to dnd.su. That site gives no permission to reuse its texts: don't copy them.
 - A token shows the portrait of a character, without it the icon (`iconId`), without both the first letter of the name. The icons are from game-icons.net: their names and groups are in `shared/src/icons.ts`, their outlines in `client/src/icons/icon-paths.json`, loaded only when needed through `useIconPath`. To add one, copy the `d` of the white `<path>` from its SVG and name its author in `icons-license.md` next to it: the license requires it. Don't remove or rename ids: saved characters refer to them.
 - Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. A player can upload only small ones, for the portrait of an assigned character. Images that no sheet, character or template uses are deleted when the server starts, after a day.
 - A party is saved to a zip (`party.json` and `images/`) and loaded from it as a new party: `shared/src/party-file.ts` checks the state, `server/src/party-archive.ts` reads and writes the zip as streams, because memory is limited. A new field in the party state must be added to the schema in `party-file.ts`, or files with it are rejected. One import runs at a time.
@@ -126,13 +129,23 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - The creator of a party is its owner and, by default, a game master. Only the owner invites people, removes them and changes who is a game master, there can be several. The owner can stop being a game master and return.
 - A game master sees and changes everything in the party.
 - A player sees only open sheets; a new sheet is closed. On an open sheet everything is visible, including exact hit points and notes of opponents (user decision).
-- A player controls the characters assigned to them (`playerId`): moves them between open sheets, changes hit points, conditions, notes, the icon and the portrait. Players also roll dice, use the ruler and roll initiative for their characters in a combat, once: clearing the field by a game master allows another roll. The rest of combat, drawings and maps belong to game masters.
+- A player controls the characters assigned to them (`playerId`): moves them between open sheets, edits their whole character sheet and fields such as hit points, armor class, experience, conditions, notes, the icon and the portrait. Players also roll dice, use the ruler and roll initiative for their characters in a combat, once: clearing the field by a game master allows another roll. The rest of combat, drawings and maps belong to game masters.
+- A game master can hide a character (`hidden`): players get neither it, nor its place in the turn order, nor its movement. Assigned characters can't be hidden.
+- Character sheets are seen by their player and the game masters, not by other players.
 - Assigned characters are visible to all players, but without a place if they stand on a closed sheet.
 - The server must not send players hidden data: hiding it only when drawing leaves it visible in the browser's developer tools.
 
 ### Combat
 
 A game master's assistant, not a rules engine: initiative, turns, hit points (temporary ones are spent first), conditions, dice rolls, distance measuring. The game master makes the rules decisions: don't automate hits, saving throws, spells or class features.
+
+Character sheets compute only bonuses. Rolls from a sheet go to the log, and nobody's hit points change by themselves; levels don't rise by themselves either.
+
+Surprise follows the 2014 rules: `surprisedIds` marks participants who skip their first turn, the mark disappears when that turn ends. The game master decides who is surprised.
+
+The list of characters is divided into squads (`shared/src/squads.ts`): by role, or by the custom name in `squad`. Groups made with `groupId` are another thing: they tie tokens and drawings on the map.
+
+Experience is stored per character. After a combat the interface sums `getExperienceReward` of defeated enemies and splits it between the chosen heroes.
 
 `participantIds` of a combat is the turn order. Setting or rolling initiative puts that participant in its place by initiative; dragging in the list changes the order without changing initiative.
 
@@ -144,6 +157,6 @@ Access is a key in the `Authorization: Bearer` header. A game master creates it 
 
 ## Order of work
 
-1. Character sheets.
+Nothing is planned now.
 
 Postponed: undo, fog of war (a sheet per room partly replaces it) and a built-in map editor.
