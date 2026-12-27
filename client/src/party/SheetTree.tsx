@@ -1,24 +1,33 @@
 import { useState, type DragEvent } from 'react';
-import type { Action, TreeNode, TreeNodeKind } from '@dnd/shared';
+import type { TreeNode, TreeNodeKind } from '@dnd/shared';
 import {
   getDropPlace,
   getDropPosition,
   type DropPosition,
 } from './drop-target.ts';
 import { NameInput } from './NameInput.tsx';
+import type { SendAction } from './party-connection.ts';
 import styles from './SheetTree.module.css';
+import { TreeIcon } from './TreeIcon.tsx';
 
 type SheetTreeProps = {
   nodes: TreeNode[];
   selectedId: string;
   onSelect: (id: string) => void;
-  onAction: (action: Action) => boolean;
+  onAction: SendAction;
 };
 
 type DropTarget = {
   id: string;
   position: DropPosition;
 };
+
+type PendingName = {
+  id: string;
+  name: string;
+};
+
+const rootId = 'root';
 
 const newNames: Record<TreeNodeKind, string> = {
   directory: 'Новая директория',
@@ -33,15 +42,20 @@ function createId() {
 }
 
 export function SheetTree({
-  nodes,
+  nodes: savedNodes,
   selectedId,
   onSelect,
   onAction,
 }: SheetTreeProps) {
+  const [pendingName, setPendingName] = useState<PendingName | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+
+  const nodes = savedNodes.map((node) =>
+    node.id === pendingName?.id ? { ...node, name: pendingName.name } : node,
+  );
 
   const setExpanded = (id: string, expanded: boolean) => {
     setCollapsed((current) => {
@@ -62,7 +76,7 @@ export function SheetTree({
       name: newNames[kind],
     });
     if (!sent) return;
-    if (parentId) setExpanded(parentId, true);
+    setExpanded(parentId ?? rootId, true);
     if (kind === 'sheet') onSelect(id);
     setEditingId(id);
   };
@@ -77,8 +91,12 @@ export function SheetTree({
 
   const handleCommit = (node: TreeNode, name: string) => {
     setEditingId(null);
-    if (name !== node.name)
-      onAction({ type: 'node.rename', id: node.id, name });
+    if (name === node.name) return;
+    const pending = { id: node.id, name };
+    setPendingName(pending);
+    onAction({ type: 'node.rename', ...pending }, () => {
+      setPendingName((current) => (current === pending ? null : current));
+    });
   };
 
   const stopDragging = () => {
@@ -125,7 +143,9 @@ export function SheetTree({
   const handleRootDragOver = (event: DragEvent) => {
     if (!draggedId) return;
     event.preventDefault();
-    setDropTarget(null);
+    if (dropTarget?.id !== rootId) {
+      setDropTarget({ id: rootId, position: 'inside' });
+    }
   };
 
   const handleRootDrop = (event: DragEvent) => {
@@ -140,6 +160,25 @@ export function SheetTree({
     }
     stopDragging();
   };
+
+  const renderCreateButtons = (parentId: string | null, name: string) => (
+    <>
+      <button
+        title="Новый лист"
+        aria-label={`Новый лист в «${name}»`}
+        onClick={() => handleCreate('sheet', parentId)}
+      >
+        <TreeIcon name="addSheet" />
+      </button>
+      <button
+        title="Новая директория"
+        aria-label={`Новая директория в «${name}»`}
+        onClick={() => handleCreate('directory', parentId)}
+      >
+        <TreeIcon name="addDirectory" />
+      </button>
+    </>
+  );
 
   const renderRow = (node: TreeNode) => {
     const isDirectory = node.kind === 'directory';
@@ -183,42 +222,25 @@ export function SheetTree({
           }
         >
           <span className={styles.icon} aria-hidden>
-            {isDirectory ? (expanded ? '▾' : '▸') : '▫'}
+            {isDirectory ? expanded ? '▾' : '▸' : <TreeIcon name="sheet" />}
           </span>
           {node.name}
         </button>
         <span className={styles.tools}>
-          {isDirectory && (
-            <>
-              <button
-                title="Новый лист внутри"
-                aria-label={`Новый лист в «${node.name}»`}
-                onClick={() => handleCreate('sheet', node.id)}
-              >
-                +▫
-              </button>
-              <button
-                title="Новая директория внутри"
-                aria-label={`Новая директория в «${node.name}»`}
-                onClick={() => handleCreate('directory', node.id)}
-              >
-                +▸
-              </button>
-            </>
-          )}
+          {isDirectory && renderCreateButtons(node.id, node.name)}
           <button
             title="Переименовать"
             aria-label={`Переименовать «${node.name}»`}
             onClick={() => setEditingId(node.id)}
           >
-            ✎
+            <TreeIcon name="rename" />
           </button>
           <button
             title="Удалить"
             aria-label={`Удалить «${node.name}»`}
             onClick={() => handleDelete(node)}
           >
-            ✕
+            <TreeIcon name="remove" />
           </button>
         </span>
       </div>
@@ -240,6 +262,8 @@ export function SheetTree({
     </ul>
   );
 
+  const rootExpanded = !collapsed.has(rootId);
+
   return (
     <nav
       className={styles.tree}
@@ -247,13 +271,29 @@ export function SheetTree({
       onDragOver={handleRootDragOver}
       onDrop={handleRootDrop}
     >
-      <div className={styles.toolbar}>
-        <button onClick={() => handleCreate('sheet', null)}>+ Лист</button>
-        <button onClick={() => handleCreate('directory', null)}>
-          + Директория
-        </button>
-      </div>
-      {renderLevel(null)}
+      <ul className={styles.level}>
+        <li>
+          <div
+            className={styles.row}
+            data-drop={dropTarget?.id === rootId ? 'inside' : undefined}
+          >
+            <button
+              className={styles.name}
+              aria-expanded={rootExpanded}
+              onClick={() => setExpanded(rootId, !rootExpanded)}
+            >
+              <span className={styles.icon} aria-hidden>
+                {rootExpanded ? '▾' : '▸'}
+              </span>
+              Листы
+            </button>
+            <span className={styles.rootTools}>
+              {renderCreateButtons(null, 'Листы')}
+            </span>
+          </div>
+          {rootExpanded && renderLevel(null)}
+        </li>
+      </ul>
     </nav>
   );
 }

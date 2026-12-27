@@ -5,12 +5,6 @@
   overflow: auto;
 }
 
-.toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 .level {
   margin: 0;
   padding: 0;
@@ -70,9 +64,11 @@
 }
 
 .icon {
-  display: inline-block;
-  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  width: 20px;
   color: var(--muted);
+  vertical-align: middle;
 }
 
 .tools {
@@ -84,14 +80,19 @@
   display: flex;
 }
 
-.tools button {
-  padding: 4px 5px;
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
+.rootTools {
+  display: flex;
 }
 
-.tools button:hover {
+.tools button,
+.rootTools button {
+  display: flex;
+  padding: 6px 5px;
+  color: var(--muted);
+}
+
+.tools button:hover,
+.rootTools button:hover {
   color: var(--text);
 }
 
