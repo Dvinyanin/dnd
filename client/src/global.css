@@ -32,8 +32,9 @@ p {
 button,
 input,
 select,
-textarebutton[aria-pressed='true'] {
-  border-color: var(--accent);
+textarea {
+  font: inherit;
+  color: inherit;
 }
 
 textarea {
@@ -42,11 +43,6 @@ textarea {
 
 summary {
   cursor: pointer;
-}
-
-a {
-  font: inherit;
-  color: inherit;
 }
 
 button {
@@ -61,6 +57,10 @@ button:hover {
   background: var(--hover);
 }
 
+button[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;
@@ -72,6 +72,7 @@ textarea {
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
+  color: var(--text);
   background: var(--background);
 }
 

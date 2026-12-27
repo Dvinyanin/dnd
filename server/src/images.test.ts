@@ -101,3 +101,14 @@ test('only unused images are cleaned up', async () => {
   expect(await readdir(join(dataDir, 'other', 'images'))).toEqual([used]);
   db.close();
 });
+
+test('the server stops right after sending an image', async () => {
+  const uploaded = await upload(await createParty(), png(500));
+  const { id } = uploaded.json<{ id: string }>();
+  const address = await app.listen({ host: '127.0.0.1', port: 0 });
+  await (await fetch(`${address}/api/images/${id}`)).arrayBuffer();
+
+  const start = performance.now();
+  await app.close();
+  expect(performance.now() - start).toBeLessThan(3000);
+});

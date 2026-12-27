@@ -141,6 +141,13 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
     show: (partyId: string, sheetId: string) => {
       io.to(partyId).emit('show', sheetId);
     },
-    close: () => io.close(),
+    close: async () => {
+      const timer = setInterval(() => httpServer.closeIdleConnections(), 50);
+      try {
+        await io.close();
+      } finally {
+        clearInterval(timer);
+      }
+    },
   };
 }
