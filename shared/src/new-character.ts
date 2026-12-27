@@ -1,4 +1,9 @@
-import type { Character, CharacterTemplate, Role } from './character.ts';
+import {
+  getExperienceReward,
+  type Character,
+  type CharacterTemplate,
+  type Role,
+} from './character.ts';
 import type { Monster } from './monster.ts';
 
 export const roleNames: Record<Role, string> = {
@@ -102,5 +107,6 @@ export function createFromMonster(
     ac,
     initiativeBonus,
     notes,
+    experienceReward: getExperienceReward({ notes }),
   };
 }

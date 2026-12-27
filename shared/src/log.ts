@@ -10,6 +10,8 @@ export const diceSchema = z.strictObject({
 
 export type Dice = z.infer<typeof diceSchema>;
 
+export type RolledDice = { sides: number; results: number[] };
+
 export type LogEvent =
   | { kind: 'roll'; dice: Dice; results: number[] }
   | {
@@ -21,9 +23,25 @@ export type LogEvent =
       isPublic?: true;
     }
   | {
+      kind: 'check';
+      characterName: string;
+      title: string;
+      dice: RolledDice[];
+      bonus: number;
+      dropped?: number;
+      isPublic?: true;
+    }
+  | {
+      kind: 'experience';
+      characterNames: string[];
+      amount: number;
+      isPublic?: true;
+    }
+  | {
       kind: 'initiative';
       characterName: string;
       result: number;
+      dropped?: number;
       bonus: number;
       isPublic?: true;
     };

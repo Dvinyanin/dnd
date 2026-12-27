@@ -33,6 +33,7 @@ const combatSchema = z.strictObject({
   round: z.int().min(0),
   currentId: idSchema.nullable(),
   participantIds: z.array(idSchema),
+  surprisedIds: z.array(idSchema),
 });
 
 const logEntryShape = {
@@ -59,9 +60,32 @@ const logEntrySchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     ...logEntryShape,
+    kind: z.literal('check'),
+    characterName: z.string().max(100),
+    title: z.string().max(200),
+    dice: z.array(
+      z.strictObject({
+        sides: z.int(),
+        results: z.array(z.int()).max(100),
+      }),
+    ),
+    bonus: z.int(),
+    dropped: z.int().optional(),
+    isPublic: z.literal(true).optional(),
+  }),
+  z.strictObject({
+    ...logEntryShape,
+    kind: z.literal('experience'),
+    characterNames: z.array(z.string().max(100)),
+    amount: z.int(),
+    isPublic: z.literal(true).optional(),
+  }),
+  z.strictObject({
+    ...logEntryShape,
     kind: z.literal('initiative'),
     characterName: z.string().max(100),
     result: z.int(),
+    dropped: z.int().optional(),
     bonus: z.int(),
     isPublic: z.literal(true).optional(),
   }),
@@ -108,6 +132,7 @@ function isConsistent(state: PartyState): boolean {
   const sheets = new Set(getIds(nodes.filter(({ kind }) => kind === 'sheet')));
   const characterIds = new Set(getIds(characters));
   const participants = combat?.participantIds ?? [];
+  const surprised = combat?.surprisedIds ?? [];
   return (
     isUnique(getIds(nodes)) &&
     isUnique(getIds(characters)) &&
@@ -119,6 +144,7 @@ function isConsistent(state: PartyState): boolean {
     ) &&
     characters.every(({ place }) => !place || sheets.has(place.sheetId)) &&
     participants.every((id) => characterIds.has(id)) &&
+    surprised.every((id) => participants.includes(id)) &&
     (!combat?.currentId || participants.includes(combat.currentId))
   );
 }

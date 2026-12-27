@@ -582,7 +582,10 @@ test('a player changes only assigned characters', async () => {
   }
   const forbidden: Action[] = [
     { type: 'character.damage', ids: ['hero-0001', 'goblin-01'], amount: 2 },
-    { type: 'character.update', ids: ['hero-0001'], changes: { maxHp: 99 } },
+    { type: 'character.update', ids: ['hero-0001'], changes: { sizeFeet: 10 } },
+    { type: 'character.addExperience', ids: ['hero-0001'], amount: 100 },
+    { type: 'character.setHidden', ids: ['hero-0001'], hidden: true },
+    { type: 'sheet.create', id: 'goblin-01' },
     { type: 'character.update', ids: ['goblin-01'], changes: { iconId: null } },
     {
       type: 'character.place',
@@ -604,6 +607,106 @@ test('a player changes only assigned characters', async () => {
   const path = `/api/parties/${partyId}`;
   expect((await send(address, 'GET', `${path}/export`, bob)).status).toBe(403);
   expect((await post(`${path}/agent-key`, bob)).status).toBe(403);
+});
+
+test('a character sheet reaches only its player and game masters', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const ann = await addMember(partyId, 'Ann');
+  const player = await join(bob, partyId);
+  const other = await join(ann, partyId);
+  const character = createCharacter('hero-0001', 'hero');
+  const { id } = character;
+  const setUp: Action[] = [
+    { type: 'character.create', character },
+    { type: 'character.assign', ids: [id], playerId: bob.id },
+    { type: 'character.setSquad', ids: [id], squad: 'Traitors' },
+  ];
+  for (const action of setUp) await master.client.emitWithAck('act', action);
+  const own: Action[] = [
+    { type: 'sheet.create', id },
+    {
+      type: 'sheet.update',
+      id,
+      changes: { personality: 'Secret', abilities: { dex: 16 } },
+    },
+    {
+      type: 'sheet.roll',
+      id,
+      roll: { kind: 'skill', skill: 'stealth' },
+      mode: 'advantage',
+    },
+  ];
+  for (const action of own) {
+    expect(await player.client.emitWithAck('act', action)).toEqual({
+      ok: true,
+    });
+    expect(await other.client.emitWithAck('act', action)).toEqual({
+      ok: false,
+      error: 'forbidden',
+    });
+  }
+  const again = await player.enter();
+  const [mine] = again.ok ? again.party.state.characters : [];
+  expect(mine?.sheet?.abilities).toMatchObject({ dex: 16, str: 10 });
+  expect(mine?.squad).toBeUndefined();
+
+  const seen = await other.enter();
+  expect(seen.ok && seen.party.state.characters[0]).not.toHaveProperty('sheet');
+  expect(seen.ok && seen.party.state.log.at(-1)).toMatchObject({
+    kind: 'check',
+    title: 'Скрытность',
+    bonus: 3,
+  });
+  const received = [
+    ...other.onAction.mock.calls,
+    ...other.onChanges.mock.calls,
+  ];
+  expect(JSON.stringify(received)).not.toContain('Secret');
+  expect(JSON.stringify(received)).not.toContain('Traitors');
+});
+
+test('a hidden character and its movement stay secret until shown', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const player = await join(await addMember(partyId, 'Bob'), partyId);
+  const act = (action: Action) => master.client.emitWithAck('act', action);
+  await act(createSheet);
+  await act({ type: 'node.setOpen', id: sheet.id, open: true });
+  const goblin = createGoblin('goblin-01', sheet.id);
+  if (goblin.type !== 'character.create') throw new Error('Wrong action');
+  await act({ ...goblin, character: { ...goblin.character, hidden: true } });
+  const ids = ['goblin-01'];
+  await act({ type: 'combat.start', ids });
+  await act({ type: 'combat.rollInitiative', ids });
+  await act({ type: 'character.damage', ids, amount: 1 });
+  const drag = [{ id: 'goblin-01', x: 10, y: 10 }];
+  master.client.emit('live', { ...emptyLive, sheetId: sheet.id, drag });
+  await vi.waitFor(() => expect(player.onLive).toHaveBeenCalled());
+  expect(player.onLive.mock.lastCall?.[1]).toMatchObject({
+    sheetId: sheet.id,
+    drag: [],
+  });
+  const hidden = await player.enter();
+  expect(hidden.ok && hidden.party.state).toMatchObject({
+    characters: [],
+    combat: null,
+    log: [],
+  });
+  const received = [
+    ...player.onAction.mock.calls,
+    ...player.onChanges.mock.calls,
+  ];
+  expect(JSON.stringify(received)).not.toContain('goblin-01');
+
+  await act({ type: 'character.setHidden', ids, hidden: false });
+  await vi.waitFor(() =>
+    expect(player.onChanges.mock.lastCall?.[1].characters).toHaveLength(1),
+  );
+  expect(player.onChanges.mock.lastCall?.[1].combat?.participantIds).toEqual(
+    ids,
+  );
 });
 
 test('a player rolls initiative once and only for an own hero', async () => {

@@ -47,6 +47,10 @@ export function restorePartyState(
   const state = { ...createPartyState(saved.name), ...saved };
   return {
     ...state,
+    combat: state.combat && {
+      ...state.combat,
+      surprisedIds: state.combat.surprisedIds ?? [],
+    },
     nodes: state.nodes.map((node) =>
       node.map
         ? {
@@ -71,9 +75,10 @@ export const getOpenSheetIds = (nodes: TreeNode[]): ReadonlySet<string> =>
 
 export function isSeenByPlayers(
   { nodes }: PartyState,
-  { place, playerId }: Character,
+  { place, playerId, hidden }: Character,
 ): boolean {
   if (playerId) return true;
+  if (hidden) return false;
   return nodes.some(({ id, open }) => id === place?.sheetId && open);
 }
 

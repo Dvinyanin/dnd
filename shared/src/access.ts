@@ -13,6 +13,11 @@ export type Actor = {
 const playerFields = new Set([
   'hp',
   'tempHp',
+  'name',
+  'maxHp',
+  'ac',
+  'initiativeBonus',
+  'experience',
   'conditions',
   'notes',
   'iconId',
@@ -48,6 +53,13 @@ export function canAct(
             find(id)?.initiative === null,
         )
       );
+    case 'sheet.create':
+    case 'sheet.delete':
+    case 'sheet.update':
+    case 'sheet.put':
+    case 'sheet.remove':
+    case 'sheet.roll':
+      return canControl(find(action.id), actor);
     case 'character.damage':
       return canControlAll(action.ids);
     case 'character.update':
@@ -72,7 +84,19 @@ export function canAct(
   }
 }
 
-export function getPlayerState(state: PartyState): PartyState {
+function withoutClosedPlace(
+  character: Character,
+  openIds: ReadonlySet<string>,
+): Character {
+  if (!character.place || openIds.has(character.place.sheetId)) {
+    return character;
+  }
+  const { groupId, ...rest } = character;
+  void groupId;
+  return { ...rest, place: null };
+}
+
+export function getPlayerState(state: PartyState, userId: string): PartyState {
   const openIds = getOpenSheetIds(state.nodes);
   const parents = new Map(
     state.nodes.map(({ id, parentId }) => [id, parentId]),
@@ -88,13 +112,13 @@ export function getPlayerState(state: PartyState): PartyState {
 
   const characters = state.characters
     .filter((character) => isSeenByPlayers(state, character))
-    .map((character) => {
-      if (!character.place || openIds.has(character.place.sheetId)) {
-        return character;
+    .map((character): Character => {
+      const { sheet, squad, experienceReward, ...shown } = character;
+      void [squad, experienceReward];
+      if (sheet && character.playerId === userId) {
+        return withoutClosedPlace({ ...shown, sheet }, openIds);
       }
-      const { groupId, ...rest } = character;
-      void groupId;
-      return { ...rest, place: null };
+      return withoutClosedPlace(shown, openIds);
     });
 
   const seenIds = new Set(characters.map(({ id }) => id));
@@ -116,6 +140,7 @@ export function getPlayerState(state: PartyState): PartyState {
                 ? combat.currentId
                 : null,
             participantIds,
+            surprisedIds: combat.surprisedIds.filter((id) => seenIds.has(id)),
           }
         : null,
     log: state.log.filter((entry) => entry.kind === 'roll' || entry.isPublic),
@@ -140,9 +165,10 @@ export function getPlayerChanges(
   after: PartyState,
   action: PartyAction,
   context: ActionContext,
+  userId: string,
 ): PartyChanges | 'same-action' {
-  const playerBefore = getPlayerState(before);
-  const playerAfter = getPlayerState(after);
+  const playerBefore = getPlayerState(before, userId);
+  const playerAfter = getPlayerState(after, userId);
   const changes = getChanges(playerBefore, playerAfter);
   if (Object.keys(changes).length === 0) return changes;
   try {

@@ -4,6 +4,7 @@ export type Combat = {
   round: number;
   currentId: string | null;
   participantIds: string[];
+  surprisedIds: string[];
 };
 
 export function getTurnOrder(
@@ -59,9 +60,13 @@ export function changeTurn(
   }
   const next = current + step;
   if (next < 0 && combat.round === 1) return combat;
+  const surprisedIds =
+    step === 1
+      ? combat.surprisedIds.filter((id) => id !== combat.currentId)
+      : combat.surprisedIds;
   const wrapped = order.at(next % order.length);
   const round = combat.round + (next < 0 ? -1 : next >= order.length ? 1 : 0);
-  return { ...combat, round, currentId: wrapped?.id ?? null };
+  return { ...combat, round, currentId: wrapped?.id ?? null, surprisedIds };
 }
 
 export function removeParticipants(
@@ -75,5 +80,6 @@ export function removeParticipants(
   while (next.currentId && ids.has(next.currentId)) {
     next = changeTurn(next, characters, 1);
   }
-  return { ...next, participantIds };
+  const surprisedIds = next.surprisedIds.filter((id) => !ids.has(id));
+  return { ...next, participantIds, surprisedIds };
 }

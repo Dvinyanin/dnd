@@ -1,4 +1,5 @@
 import { expect, test } from 'vite-plus/test';
+import { createCharacterSheet } from './character-sheet.ts';
 import { createCharacter } from './new-character.ts';
 import {
   readPartyFile,
@@ -26,11 +27,19 @@ const state: PartyState = {
   characters: [
     {
       ...createCharacter('hero-0001', 'hero'),
+      sheet: createCharacterSheet(),
+      squad: 'Scouts',
+      experience: 300,
       portraitId: 'image-0002',
       place: { sheetId: 'sheet-0001', x: 5, y: 5 },
     },
   ],
-  combat: { round: 1, currentId: 'hero-0001', participantIds: ['hero-0001'] },
+  combat: {
+    round: 1,
+    currentId: 'hero-0001',
+    participantIds: ['hero-0001'],
+    surprisedIds: ['hero-0001'],
+  },
 };
 
 const read = (value: Partial<PartyState>) =>

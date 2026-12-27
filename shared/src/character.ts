@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { characterSheetSchema } from './character-sheet.ts';
 import { colorSchema, coordinateSchema, idSchema } from './ids.ts';
 
 export const nameSchema = z.string().trim().min(1).max(100);
@@ -6,6 +7,8 @@ export const nameSchema = z.string().trim().min(1).max(100);
 export const roles = ['hero', 'ally', 'neutral', 'enemy'] as const;
 
 const hitPoints = z.int().min(0).max(9999);
+
+export const experienceSchema = z.int().min(0).max(10_000_000);
 
 const profileShape = {
   name: nameSchema,
@@ -24,6 +27,8 @@ const profileShape = {
   initiativeBonus: z.int().min(-100).max(100),
   conditions: z.array(z.string().trim().min(1).max(50)).max(30),
   notes: z.string().max(5000),
+  experienceReward: experienceSchema.optional(),
+  sheet: characterSheetSchema.optional(),
 };
 
 export const placeSchema = z.strictObject({
@@ -40,10 +45,21 @@ export const characterSchema = z.strictObject({
   place: placeSchema.nullable(),
   groupId: idSchema.optional(),
   playerId: idSchema.optional(),
+  hidden: z.literal(true).optional(),
+  squad: nameSchema.optional(),
+  experience: experienceSchema.optional(),
 });
 
 export const characterChangesSchema = characterSchema
-  .omit({ id: true, place: true, groupId: true, playerId: true })
+  .omit({
+    id: true,
+    place: true,
+    groupId: true,
+    playerId: true,
+    hidden: true,
+    squad: true,
+    sheet: true,
+  })
   .partial();
 
 export const templateSchema = z.strictObject({ id: idSchema, ...profileShape });
@@ -57,6 +73,15 @@ export type Character = z.infer<typeof characterSchema>;
 export type CharacterChanges = z.infer<typeof characterChangesSchema>;
 
 export type CharacterTemplate = z.infer<typeof templateSchema>;
+
+export function getExperienceReward({
+  experienceReward,
+  notes,
+}: Pick<Character, 'experienceReward' | 'notes'>): number {
+  if (experienceReward !== undefined) return experienceReward;
+  const written = /\(([\d\s]+) опыта\)/.exec(notes)?.[1];
+  return written ? Number(written.replace(/\s/g, '')) : 0;
+}
 
 export function changeHp(character: Character, amount: number): Character {
   if (amount < 0) {

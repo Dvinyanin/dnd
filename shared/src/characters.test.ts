@@ -232,6 +232,7 @@ describe('combat', () => {
 
   test('an initiative roll adds the bonus', () => {
     const roll = rollAction(
+      state,
       { type: 'combat.rollInitiative', ids: ['elf'] },
       () => 13,
     );

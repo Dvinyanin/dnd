@@ -387,3 +387,91 @@ test('dice are rolled on the server', async () => {
   expect(results).toHaveLength(2);
   expect(total).toBe((results[0] ?? 0) + (results[1] ?? 0) + 3);
 });
+
+test('the agent fills a character sheet and rolls from it', async () => {
+  const [hero] = await run<{ id: string }[]>('create_characters', {
+    characters: [{ name: 'Мерлин', role: 'hero' }],
+  });
+  const id = hero?.id;
+  const sheet = await run<{ attacks: { id: string }[]; spells: unknown[] }>(
+    'edit_character_sheet',
+    {
+      id,
+      changes: {
+        level: 5,
+        abilities: { int: 18 },
+        skills: { arcana: { rank: 1, bonus: 0 } },
+        spellAbility: 'int',
+      },
+      attacks: [
+        {
+          name: 'Посох',
+          ability: 'str',
+          proficient: true,
+          bonus: 0,
+          damage: '1к6',
+          addAbility: true,
+          damageType: 'дробящий',
+          notes: '',
+        },
+      ],
+      addSpellIds: ['fireball'],
+    },
+  );
+  expect(sheet).toMatchObject({
+    level: 5,
+    abilities: { int: 18, str: 10 },
+    attacks: [{ name: 'Посох' }],
+    spells: [{ name: 'Огненный шар', damage: '8к6', check: 'dex' }],
+  });
+  const roll = { kind: 'skill', skill: 'arcana' };
+  const check = await run<{ total: number; dropped: number }>('roll_check', {
+    id,
+    roll,
+    mode: 'advantage',
+  });
+  expect(check).toMatchObject({ title: 'Магия', bonus: 7 });
+  expect(check.total - 7).toBeGreaterThanOrEqual(check.dropped);
+
+  await run('delete_from_character_sheet', {
+    id,
+    list: 'attacks',
+    entryIds: [sheet.attacks[0]?.id],
+  });
+  const [character] = (await getState()).characters;
+  expect(character?.sheet?.attacks).toEqual([]);
+  expect(await run('search_spells', { query: 'fireball' })).toMatchObject({
+    total: 2,
+  });
+});
+
+test('the agent prepares an ambush and gives experience for it', async () => {
+  const created = await run<{ id: string }[]>('create_characters', {
+    characters: [
+      { name: 'Эльф', role: 'hero', count: 2 },
+      { monsterId: 'goblin', hidden: true, squad: 'Засада', count: 2 },
+    ],
+  });
+  const [elf = '', other = '', goblin = ''] = created.map(({ id }) => id);
+  const combat = await run('start_combat', {
+    ids: [elf, other, goblin],
+    surprisedIds: [elf],
+  });
+  expect(combat).toMatchObject({ surprisedIds: [elf] });
+  await run('set_surprised', { ids: [other], surprised: true });
+  await run('set_visibility', { ids: [goblin], hidden: false });
+  await run('end_combat');
+  const experience = await run('award_experience', {
+    ids: [elf, other],
+    amount: 101,
+    share: 'split',
+  });
+  expect(experience).toMatchObject([{ experience: 50 }, { experience: 50 }]);
+  const { characters } = await run<{ characters: unknown[] }>('get_party');
+  expect(characters).toMatchObject([
+    { hidden: false, squad: null, experience: 50 },
+    { experience: 50 },
+    { hidden: false, squad: 'Засада' },
+    { hidden: true, squad: 'Засада' },
+  ]);
+});

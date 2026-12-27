@@ -2,6 +2,12 @@ import { ActionError } from './action-error.ts';
 import type { PartyAction } from './actions.ts';
 import { changeHp, type Character } from './character.ts';
 import {
+  createCharacterSheet,
+  putSheetEntry,
+  updateSheet,
+  type CharacterSheet,
+} from './character-sheet.ts';
+import {
   changeTurn,
   moveParticipant,
   placeByInitiative,
@@ -106,6 +112,19 @@ function updateCharacters(
     ),
   };
 }
+
+function updateCharacterSheet(
+  state: PartyState,
+  id: string,
+  change: (sheet: CharacterSheet) => CharacterSheet,
+): PartyState {
+  return updateCharacters(state, [id], (character) => {
+    if (!character.sheet) throw new ActionError('not-found');
+    return { ...character, sheet: change(character.sheet) };
+  });
+}
+
+const maxSheetEntries = { attacks: 100, items: 300, spells: 300 };
 
 function setGroup<T extends { groupId?: string | undefined }>(
   item: T,
@@ -360,10 +379,105 @@ export function applyAction(
     }
 
     case 'character.assign':
-      return updateCharacters(state, action.ids, ({ playerId, ...rest }) => {
-        void playerId;
-        return action.playerId ? { ...rest, playerId: action.playerId } : rest;
+      return updateCharacters(
+        state,
+        action.ids,
+        ({ playerId, hidden, ...rest }) => {
+          void playerId;
+          if (action.playerId) return { ...rest, playerId: action.playerId };
+          return hidden ? { ...rest, hidden } : rest;
+        },
+      );
+
+    case 'character.setHidden':
+      return updateCharacters(state, action.ids, ({ hidden, ...rest }) => {
+        void hidden;
+        return action.hidden && !rest.playerId
+          ? { ...rest, hidden: true }
+          : rest;
       });
+
+    case 'character.setSquad':
+      return updateCharacters(state, action.ids, ({ squad, ...rest }) => {
+        void squad;
+        return action.squad ? { ...rest, squad: action.squad } : rest;
+      });
+
+    case 'character.addExperience': {
+      const { ids, amount } = action;
+      const next = updateCharacters(state, ids, (character) => ({
+        ...character,
+        experience: Math.min(
+          10_000_000,
+          Math.max(0, (character.experience ?? 0) + amount),
+        ),
+      }));
+      const receivers = characters.filter(({ id }) => ids.includes(id));
+      const isPublic = receivers.every((item) => isSeenByPlayers(state, item));
+      const event: LogEvent = {
+        kind: 'experience',
+        characterNames: receivers.map(({ name }) => name),
+        amount,
+        ...(isPublic && { isPublic }),
+      };
+      return addToLog(next, [event], context);
+    }
+
+    case 'sheet.create':
+      return updateCharacters(state, [action.id], (character) => {
+        if (character.sheet) throw new ActionError('invalid');
+        return { ...character, sheet: createCharacterSheet() };
+      });
+
+    case 'sheet.delete':
+      return updateCharacters(state, [action.id], ({ sheet, ...rest }) => {
+        void sheet;
+        return rest;
+      });
+
+    case 'sheet.update':
+      return updateCharacterSheet(state, action.id, (sheet) =>
+        updateSheet(sheet, action.changes),
+      );
+
+    case 'sheet.put':
+      return updateCharacterSheet(state, action.id, (sheet) => {
+        const { list } = action.change;
+        const next = putSheetEntry(sheet, action.change);
+        if (next[list].length > maxSheetEntries[list]) {
+          throw new ActionError('limit');
+        }
+        return next;
+      });
+
+    case 'sheet.remove':
+      return updateCharacterSheet(state, action.id, (sheet) => {
+        const { list, entryId } = action;
+        find<{ id: string }>(sheet[list], entryId);
+        return {
+          ...sheet,
+          [list]: sheet[list].filter(({ id }) => id !== entryId),
+        };
+      });
+
+    case 'sheet.rolled': {
+      const { type, id, ...rolled } = action;
+      void type;
+      const character = find(characters, id);
+      if (!character.sheet) throw new ActionError('not-found');
+      return addToLog(
+        state,
+        [
+          {
+            kind: 'check',
+            characterName: character.name,
+            ...rolled,
+            ...getLogVisibility(state, character),
+          },
+        ],
+        context,
+      );
+    }
 
     case 'template.create':
       checkNewId(templates, action.template.id);
@@ -383,8 +497,27 @@ export function applyAction(
         ...character,
         initiative: null,
       }));
-      return { ...next, combat: { round: 0, currentId: null, participantIds } };
+      const surprisedIds = participantIds.filter((id) =>
+        action.surprisedIds?.includes(id),
+      );
+      return {
+        ...next,
+        combat: { round: 0, currentId: null, participantIds, surprisedIds },
+      };
     }
+
+    case 'combat.setSurprised':
+      return updateCombat(state, (combat) => {
+        const { ids, surprised } = action;
+        if (!ids.every((id) => combat.participantIds.includes(id))) {
+          throw new ActionError('not-found');
+        }
+        const others = combat.surprisedIds.filter((id) => !ids.includes(id));
+        return {
+          ...combat,
+          surprisedIds: surprised ? [...others, ...new Set(ids)] : others,
+        };
+      });
 
     case 'combat.turn':
       return updateCombat(state, (combat) =>
@@ -424,13 +557,14 @@ export function applyAction(
       const results = new Map(action.rolls.map((roll) => [roll.id, roll]));
       const events: LogEvent[] = [];
       const next = updateCharacters(state, [...results.keys()], (character) => {
-        const result = results.get(character.id)?.result ?? 0;
+        const { result = 0, dropped } = results.get(character.id) ?? {};
         const { name, initiativeBonus: bonus } = character;
         events.push({
           kind: 'initiative',
           characterName: name,
           result,
           bonus,
+          ...(dropped !== undefined && { dropped }),
           ...getLogVisibility(state, character),
         });
         return { ...character, initiative: result + bonus };

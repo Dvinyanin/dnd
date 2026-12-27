@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { bestiary } from '@dnd/shared/bestiary';
+import { spells } from '@dnd/shared/spells';
 import {
   ActionError,
+  attackSchema,
   characterSchema,
   colorSchema,
   coordinateSchema,
@@ -10,7 +12,9 @@ import {
   createFromTemplate,
   defaultGrid,
   diceSchema,
+  experienceSchema,
   findMonsters,
+  findSpells,
   getNextName,
   getTurnOrder,
   gridSchema,
@@ -18,14 +22,21 @@ import {
   idSchema,
   idsSchema,
   isIconId,
+  itemSchema,
   mapImageSchema,
   nameSchema,
   planSchema,
   pointSchema,
   roleNames,
+  rollModeSchema,
+  sheetChangesSchema,
+  sheetListNames,
+  sheetRollSchema,
   sizes,
   snapToGrid,
+  spellSchema,
   standardConditions,
+  toCharacterSpell,
   widthFeetSchema,
   type Action,
   type ActionErrorCode,
@@ -87,7 +98,24 @@ const profileShape = {
     `Full list, replaces the current one. Standard names: ${standardConditions.join(', ')}`,
   ),
   notes: notes.describe('Attacks, abilities, description: plain text'),
+  experienceReward: experienceSchema.describe(
+    'Experience for defeating this creature. Set for monsters of the bestiary',
+  ),
 };
+
+const hiddenSchema = z
+  .boolean()
+  .describe(
+    'Players do not see the character, its token or its place in the turn order. Has no effect on characters assigned to a player',
+  );
+
+const squadSchema = nameSchema.describe(
+  'The group in the list of characters. Without it a character is in the group of its role',
+);
+
+const modeSchema = rollModeSchema
+  .default('normal')
+  .describe('Two dice are rolled for advantage and disadvantage');
 
 const drawingShape = { color: colorSchema.default('#ffd35c') };
 
@@ -151,6 +179,7 @@ function toDrawing(input: z.infer<typeof drawingInputSchema>): Drawing {
 
 function summarize({ notes: text, ...character }: Character) {
   const { id, name, role: side, place, playerId, ...rest } = character;
+  const { hidden = false, squad = null, experience = 0, sheet } = rest;
   const stats = {
     hp: rest.hp,
     maxHp: rest.maxHp,
@@ -168,7 +197,11 @@ function summarize({ notes: text, ...character }: Character) {
     ...stats,
     place,
     playerId: playerId ?? null,
+    hidden,
+    squad,
+    experience,
     hasNotes: text !== '',
+    hasCharacterSheet: sheet !== undefined,
   };
 }
 
@@ -177,6 +210,7 @@ function summarizeCombat({ combat, characters }: PartyState) {
   return {
     round: combat.round,
     currentId: combat.currentId,
+    surprisedIds: combat.surprisedIds,
     turnOrder: getTurnOrder(combat, characters).map(
       ({ id, name, initiative }) => ({ id, name, initiative }),
     ),
@@ -190,6 +224,17 @@ function findSheet(state: PartyState, sheetId: string): TreeNode {
 }
 
 const monsterTypes = [...new Set(bestiary.map(({ type }) => type))];
+
+const spellClasses = [...new Set(spells.flatMap(({ classes }) => classes))];
+
+const withOptionalId = <Shape extends { id: typeof idSchema }>(
+  schema: z.ZodObject<Shape, z.core.$strict>,
+) => schema.extend({ id: idSchema.optional() });
+
+const withId = <T extends { id?: string | undefined }>(entry: T) => ({
+  ...entry,
+  id: entry.id ?? createId(),
+});
 
 export function registerTools(
   server: McpServer,
@@ -307,7 +352,7 @@ export function registerTools(
   tool(
     'get_characters',
     'read',
-    'Characters with all their fields, including notes.',
+    'Characters with all their fields, including notes and character sheets.',
     { ids: idsSchema },
     ({ ids }) => getState().characters.filter(({ id }) => ids.includes(id)),
   );
@@ -554,6 +599,8 @@ export function registerTools(
         .array(
           z.strictObject({
             ...z.strictObject(profileShape).partial().shape,
+            hidden: hiddenSchema.default(false),
+            squad: squadSchema.optional(),
             templateId: idSchema
               .optional()
               .describe('Take the fields that are not given from a template'),
@@ -581,7 +628,7 @@ export function registerTools(
       const names = state.characters.map(({ name }) => name);
       const sheet = sheetId ? findSheet(state, sheetId) : null;
       const created = characters.flatMap(
-        ({ templateId, monsterId, count, positions, ...profile }) => {
+        ({ templateId, monsterId, count, positions, hidden, ...profile }) => {
           const template = state.templates.find(({ id }) => id === templateId);
           if (templateId && !template) throw new ActionError('not-found');
           if (positions.length > 0 && !sheet)
@@ -606,6 +653,7 @@ export function registerTools(
             const character = {
               ...base,
               ...profile,
+              ...(hidden && { hidden }),
               name: numbered ? getNextName(name, names) : name,
               maxHp: Math.max(1, limit),
               hp: Math.min(profile.hp ?? limit, limit),
@@ -749,6 +797,151 @@ export function registerTools(
   );
 
   tool(
+    'set_visibility',
+    'change',
+    'Hides characters from players, for example an ambush, or shows them. To hide a whole location close its sheet with update_sheet instead.',
+    { ids: idsSchema, hidden: hiddenSchema },
+    ({ ids, hidden }) => {
+      act({ type: 'character.setHidden', ids, hidden });
+    },
+  );
+
+  tool(
+    'set_squad',
+    'change',
+    'Puts characters into a named group in the list of characters, or returns them to the group of their role (heroes, allies, neutral, enemies). Players do not see the names of groups.',
+    { ids: idsSchema, squad: squadSchema.nullable() },
+    ({ ids, squad }) => {
+      act({ type: 'character.setSquad', ids, squad });
+    },
+  );
+
+  tool(
+    'award_experience',
+    'change',
+    'Gives experience to characters, usually heroes after a combat. Levels do not change by themselves. A negative amount takes it back.',
+    {
+      ids: idsSchema,
+      amount: z.int().min(-10_000_000).max(10_000_000),
+      share: z
+        .enum(['each', 'split'])
+        .describe(
+          'each: everyone gets amount; split: amount is divided evenly',
+        ),
+    },
+    ({ ids, amount, share }) => {
+      const each =
+        share === 'each' ? amount : Math.trunc(amount / new Set(ids).size);
+      act({ type: 'character.addExperience', ids, amount: each });
+      return getState()
+        .characters.filter(({ id }) => ids.includes(id))
+        .map(({ id, name, experience = 0 }) => ({ id, name, experience }));
+    },
+  );
+
+  tool(
+    'search_spells',
+    'read',
+    'Finds D&D 5e spells (SRD 5.1) by name, level and class. Returns up to 50 of them and the total number found. Put a found id into addSpellIds of edit_character_sheet.',
+    {
+      query: z
+        .string()
+        .max(100)
+        .optional()
+        .describe('Part of the Russian or English name'),
+      level: z.int().min(0).max(9).optional().describe('0 is a cantrip'),
+      className: z.enum(spellClasses).optional(),
+    },
+    (filter) => {
+      const found = findSpells(spells, filter);
+      return { total: found.length, spells: found.slice(0, 50) };
+    },
+  );
+
+  tool(
+    'edit_character_sheet',
+    'change',
+    'Changes the character sheet (abilities, skills, attacks, items, spells) of one character and creates it if there is none. This is not a sheet of the map. Hit points, armor class, initiative bonus and experience are fields of the character itself: see update_characters and award_experience. To replace an attack, an item or a spell pass its id, without an id a new one is added. Read the current sheet with get_characters.',
+    {
+      id: idSchema.describe('The character'),
+      changes: sheetChangesSchema
+        .default({})
+        .describe(
+          'Fields that are not given stay. rank of a save or a skill: 0 no proficiency, 1 proficiency, 2 expertise; bonus is added on top of the computed one',
+        ),
+      attacks: z.array(withOptionalId(attackSchema)).max(50).default([]),
+      items: z.array(withOptionalId(itemSchema)).max(50).default([]),
+      spells: z.array(withOptionalId(spellSchema)).max(50).default([]),
+      addSpellIds: z
+        .array(z.string().max(64))
+        .max(50)
+        .default([])
+        .describe('Ids from search_spells'),
+    },
+    ({ id, changes, addSpellIds, ...lists }) => {
+      const character = getState().characters.find((item) => item.id === id);
+      if (!character) throw new ActionError('not-found');
+      const known = addSpellIds.map((spellId) => {
+        const spell = spells.find((item) => item.id === spellId);
+        if (!spell) throw new Error(`No such spell: ${spellId}.`);
+        return toCharacterSpell(createId(), spell);
+      });
+      const actions: Action[] = [];
+      if (!character.sheet) actions.push({ type: 'sheet.create', id });
+      if (Object.keys(changes).length > 0) {
+        actions.push({ type: 'sheet.update', id, changes });
+      }
+      for (const entry of lists.attacks) {
+        const change = { list: 'attacks' as const, entry: withId(entry) };
+        actions.push({ type: 'sheet.put', id, change });
+      }
+      for (const entry of lists.items) {
+        const change = { list: 'items' as const, entry: withId(entry) };
+        actions.push({ type: 'sheet.put', id, change });
+      }
+      for (const entry of [...lists.spells, ...known]) {
+        const change = { list: 'spells' as const, entry: withId(entry) };
+        actions.push({ type: 'sheet.put', id, change });
+      }
+      if (actions.length > 0) act(...actions);
+      return getState().characters.find((item) => item.id === id)?.sheet;
+    },
+  );
+
+  tool(
+    'delete_from_character_sheet',
+    'delete',
+    'Deletes attacks, items or spells from the character sheet of one character.',
+    { id: idSchema, list: z.enum(sheetListNames), entryIds: idsSchema },
+    ({ id, list, entryIds }) => {
+      act(
+        ...entryIds.map((entryId): Action => ({
+          type: 'sheet.remove',
+          id,
+          list,
+          entryId,
+        })),
+      );
+    },
+  );
+
+  tool(
+    'roll_check',
+    'change',
+    'Rolls a check, a saving throw, an attack or damage with the bonuses from a character sheet. The result goes to the log. Hits and damage are not applied: use change_hp.',
+    { id: idSchema, roll: sheetRollSchema, mode: modeSchema },
+    ({ id, roll, mode }) => {
+      const [rolled] = act({ type: 'sheet.roll', id, roll, mode });
+      if (rolled?.type !== 'sheet.rolled') return null;
+      const { title, dice, bonus, dropped } = rolled;
+      const total = dice
+        .flatMap(({ results }) => results)
+        .reduce((sum, result) => sum + result, bonus);
+      return { title, dice, bonus, dropped, total };
+    },
+  );
+
+  tool(
     'create_template',
     'change',
     'Saves a template to the library, from which new numbered characters are created.',
@@ -792,8 +985,15 @@ export function registerTools(
         .describe(
           'Who gets a rolled initiative. Use except-heroes when the players roll their own dice',
         ),
+      surprisedIds: z
+        .array(idSchema)
+        .max(200)
+        .default([])
+        .describe(
+          'Surprised participants: they do not move or act on their first turn, the mark disappears when that turn ends',
+        ),
     },
-    ({ ids, roll }) => {
+    ({ ids, roll, surprisedIds }) => {
       const { combat, characters } = getState();
       if (combat) throw new Error('A combat is already running.');
       const rolled = characters.filter(
@@ -801,7 +1001,7 @@ export function registerTools(
           ids.includes(item.id) &&
           (roll === 'all' || (roll !== 'none' && item.role !== 'hero')),
       );
-      const start: Action = { type: 'combat.start', ids };
+      const start: Action = { type: 'combat.start', ids, surprisedIds };
       if (rolled.length === 0) act(start);
       else {
         const rolledIds = rolled.map(({ id }) => id);
@@ -823,12 +1023,23 @@ export function registerTools(
   );
 
   tool(
+    'set_surprised',
+    'change',
+    'Marks participants of the combat as surprised or removes the mark.',
+    { ids: idsSchema, surprised: z.boolean() },
+    ({ ids, surprised }) => {
+      act({ type: 'combat.setSurprised', ids, surprised });
+      return summarizeCombat(getState());
+    },
+  );
+
+  tool(
     'roll_initiative',
     'change',
     'Rolls initiative for participants of the combat and puts them in their places in the turn order. Players can roll it themselves for the characters assigned to them: ask the user before rolling for those.',
-    { ids: idsSchema },
-    ({ ids }) => {
-      act({ type: 'combat.rollInitiative', ids });
+    { ids: idsSchema, mode: modeSchema },
+    ({ ids, mode }) => {
+      act({ type: 'combat.rollInitiative', ids, mode });
       return summarizeCombat(getState());
     },
   );
@@ -844,9 +1055,15 @@ export function registerTools(
     },
   );
 
-  tool('end_combat', 'delete', 'Ends the combat.', {}, () => {
-    act({ type: 'combat.end' });
-  });
+  tool(
+    'end_combat',
+    'delete',
+    'Ends the combat. Experience is not given by itself: use award_experience.',
+    {},
+    () => {
+      act({ type: 'combat.end' });
+    },
+  );
 
   tool(
     'roll_dice',

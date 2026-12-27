@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import { ActionError } from './action-error.ts';
+import {
+  rollModeSchema,
+  sheetChangesSchema,
+  sheetEntrySchema,
+  sheetListNames,
+  sheetRollSchema,
+  type RollMode,
+} from './character-sheet.ts';
 import {
   characterChangesSchema,
   characterSchema,
@@ -11,9 +20,11 @@ import {
   maxDrawings,
 } from './drawing.ts';
 import { coordinateSchema, idSchema, idsSchema } from './ids.ts';
-import { diceSchema } from './log.ts';
+import { diceSchema, type RolledDice } from './log.ts';
 import { gridSchema, mapImageSchema, widthFeetSchema } from './map.ts';
+import type { PartyState } from './party.ts';
 import { planSchema } from './plan.ts';
+import { planSheetRoll } from './sheet-roll.ts';
 
 const action = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
   z.strictObject({ type: z.literal(type), ...shape });
@@ -95,16 +106,48 @@ export const actionSchema = z.discriminatedUnion('type', [
     playerId: idSchema.nullable(),
   }),
 
+  action('character.setHidden', { ids: idsSchema, hidden: z.boolean() }),
+  action('character.setSquad', {
+    ids: idsSchema,
+    squad: nameSchema.nullable(),
+  }),
+  action('character.addExperience', {
+    ids: idsSchema,
+    amount: z.int().min(-10_000_000).max(10_000_000),
+  }),
+
+  action('sheet.create', { id: idSchema }),
+  action('sheet.delete', { id: idSchema }),
+  action('sheet.update', { id: idSchema, changes: sheetChangesSchema }),
+  action('sheet.put', { id: idSchema, change: sheetEntrySchema }),
+  action('sheet.remove', {
+    id: idSchema,
+    list: z.enum(sheetListNames),
+    entryId: idSchema,
+  }),
+  action('sheet.roll', {
+    id: idSchema,
+    roll: sheetRollSchema,
+    mode: rollModeSchema,
+  }),
+
   action('template.create', { template: templateSchema }),
   action('template.delete', { id: idSchema }),
 
-  action('combat.start', { ids: idsSchema }),
+  action('combat.start', {
+    ids: idsSchema,
+    surprisedIds: z.array(idSchema).max(200).optional(),
+  }),
+  action('combat.setSurprised', { ids: idsSchema, surprised: z.boolean() }),
   action('combat.turn', { step: z.literal([1, -1]) }),
   action('combat.add', { ids: idsSchema }),
   action('combat.remove', { ids: idsSchema }),
   action('combat.move', { id: idSchema, beforeId: idSchema.nullable() }),
   action('combat.end', {}),
-  action('combat.rollInitiative', { ids: idsSchema }),
+  action('combat.rollInitiative', {
+    ids: idsSchema,
+    mode: rollModeSchema.optional(),
+  }),
 
   action('dice.roll', { dice: diceSchema }),
 ]);
@@ -113,7 +156,7 @@ export type Action = z.infer<typeof actionSchema>;
 
 type RandomAction = Extract<
   Action,
-  { type: 'dice.roll' | 'combat.rollInitiative' }
+  { type: 'dice.roll' | 'combat.rollInitiative' | 'sheet.roll' }
 >;
 
 export type PartyAction =
@@ -125,10 +168,32 @@ export type PartyAction =
     }
   | {
       type: 'combat.initiativeRolled';
-      rolls: { id: string; result: number }[];
+      rolls: ({ id: string } & D20Roll)[];
+    }
+  | {
+      type: 'sheet.rolled';
+      id: string;
+      title: string;
+      dice: RolledDice[];
+      bonus: number;
+      dropped?: number;
     };
 
+type D20Roll = { result: number; dropped?: number };
+
+function rollD20(mode: RollMode, rollDie: (sides: number) => number): D20Roll {
+  const first = rollDie(20);
+  if (mode === 'normal') return { result: first };
+  const second = rollDie(20);
+  const high = Math.max(first, second);
+  const low = Math.min(first, second);
+  return mode === 'advantage'
+    ? { result: high, dropped: low }
+    : { result: low, dropped: high };
+}
+
 export function rollAction(
+  state: PartyState,
   input: Action,
   rollDie: (sides: number) => number,
 ): PartyAction {
@@ -144,8 +209,33 @@ export function rollAction(
     case 'combat.rollInitiative':
       return {
         type: 'combat.initiativeRolled',
-        rolls: input.ids.map((id) => ({ id, result: rollDie(20) })),
+        rolls: input.ids.map((id) => ({
+          id,
+          ...rollD20(input.mode ?? 'normal', rollDie),
+        })),
       };
+    case 'sheet.roll': {
+      const character = state.characters.find(({ id }) => id === input.id);
+      if (!character?.sheet) throw new ActionError('not-found');
+      const { title, bonus, dice } = planSheetRoll(character.sheet, input.roll);
+      const base = {
+        type: 'sheet.rolled' as const,
+        id: input.id,
+        title,
+        bonus,
+      };
+      if (dice === 'd20') {
+        const { result, ...rest } = rollD20(input.mode, rollDie);
+        return { ...base, dice: [{ sides: 20, results: [result] }], ...rest };
+      }
+      return {
+        ...base,
+        dice: dice.map(({ count, sides }) => ({
+          sides,
+          results: Array.from({ length: count }, () => rollDie(sides)),
+        })),
+      };
+    }
     default:
       return input;
   }

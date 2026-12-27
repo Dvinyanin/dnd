@@ -1,3 +1,5 @@
+import { hasWords } from './search.ts';
+
 export type Monster = {
   id: string;
   name: string;
@@ -10,6 +12,7 @@ export type Monster = {
   initiativeBonus: number;
   iconId: string;
   notes: string;
+  link?: string;
 };
 
 export type MonsterFilter = {
@@ -28,8 +31,6 @@ const fractions = new Map([
 export const formatChallenge = (challenge: number) =>
   fractions.get(challenge) ?? String(challenge);
 
-const normalize = (text: string) => text.toLowerCase().replaceAll('ё', 'е');
-
 export function findMonsters(
   monsters: Monster[],
   {
@@ -39,16 +40,13 @@ export function findMonsters(
     maxChallenge = Infinity,
   }: MonsterFilter,
 ): Monster[] {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
   return monsters
-    .filter((monster) => {
-      const names = normalize(`${monster.name} ${monster.nameEn}`);
-      return (
-        words.every((word) => names.includes(word)) &&
+    .filter(
+      (monster) =>
+        hasWords(`${monster.name} ${monster.nameEn}`, query) &&
         (!type || monster.type === type) &&
         monster.challenge >= minChallenge &&
-        monster.challenge <= maxChallenge
-      );
-    })
+        monster.challenge <= maxChallenge,
+    )
     .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
 }

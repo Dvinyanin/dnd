@@ -17,6 +17,7 @@ import {
   type ConnectedUser,
   type Live,
   type PartyAction,
+  type PartyState,
   type ServerToClientEvents,
   type User,
 } from '@dnd/shared';
@@ -32,6 +33,20 @@ type Joined = {
   isMaster: boolean;
   live: Live | null;
 };
+
+type PlayerView = {
+  openIds: ReadonlySet<string>;
+  hiddenIds: ReadonlySet<string>;
+};
+
+const getPlayerView = ({ nodes, characters }: PartyState): PlayerView => ({
+  openIds: getOpenSheetIds(nodes),
+  hiddenIds: new Set(
+    characters
+      .filter(({ hidden, playerId }) => hidden && !playerId)
+      .map(({ id }) => id),
+  ),
+});
 
 type SocketData = {
   session: Session;
@@ -74,9 +89,9 @@ export function startRealtime(
     ServerToClientEvents,
     DefaultEventsMap,
     SocketData
-  >(httpServer, { maxHttpBufferSize: 64 * 1024 });
+  >(httpServer, { maxHttpBufferSize: 512 * 1024 });
 
-  const openSheets = new Map<string, ReadonlySet<string>>();
+  const playerViews = new Map<string, PlayerView>();
 
   const getClients = (partyId: string) =>
     getRooms(partyId)
@@ -109,14 +124,16 @@ export function startRealtime(
     socket.data.joined = undefined;
     for (const room of getRooms(joined.partyId)) void socket.leave(room);
     if (getClients(joined.partyId).length === 0) {
-      openSheets.delete(joined.partyId);
+      playerViews.delete(joined.partyId);
     }
   };
 
-  const getPlayerLive = (partyId: string, live: Live): Live =>
-    live.sheetId && openSheets.get(partyId)?.has(live.sheetId)
-      ? live
+  const getPlayerLive = (partyId: string, live: Live): Live => {
+    const view = playerViews.get(partyId);
+    return live.sheetId && view?.openIds.has(live.sheetId)
+      ? { ...live, drag: live.drag.filter(({ id }) => !view.hiddenIds.has(id)) }
       : { ...emptyLive, followingId: live.followingId };
+  };
 
   const sendLive = (
     socket: PartySocket,
@@ -140,20 +157,20 @@ export function startRealtime(
       if (!result.success) throw new ActionError('invalid');
       return result.data;
     });
-    const actions = parsed.map((action) => rollAction(action, rollDie));
+    const party = store.get(partyId);
+    if (!party) throw new ActionError('not-found');
+    let { state } = party;
+    const actions = parsed.map((input) => {
+      if (!canAct(state, input, actor)) throw new ActionError('forbidden');
+      const action = rollAction(state, input, rollDie);
+      state = applyAction(state, action, context);
+      return action;
+    });
 
-    if (actions.length > 1 || !actor.isMaster) {
-      const party = store.get(partyId);
-      if (!party) throw new ActionError('not-found');
-      let { state } = party;
-      parsed.forEach((input, index) => {
-        if (!canAct(state, input, actor)) throw new ActionError('forbidden');
-        const action = actions[index];
-        if (action) state = applyAction(state, action, context);
-      });
-    }
-
-    const players = getRoom(partyId, false);
+    const players = getClients(partyId).filter(
+      ({ joined }) => !joined.isMaster,
+    );
+    const playerIds = new Set(players.map(({ session }) => session.user.id));
     for (const action of actions) {
       const { rev, before, after } = store.apply(partyId, action, context);
       io.to(getRoom(partyId, true)).emit(
@@ -163,24 +180,33 @@ export function startRealtime(
         context.author,
         context.time,
       );
-      if (openSheets.has(partyId)) {
-        openSheets.set(partyId, getOpenSheetIds(after.nodes));
+      if (playerViews.has(partyId)) {
+        playerViews.set(partyId, getPlayerView(after));
       }
-      if (!io.sockets.adapter.rooms.has(players)) continue;
-      const changes = getPlayerChanges(before, after, action, context);
-      if (changes === 'same-action') {
-        io.to(players).emit(
-          'action',
-          rev,
+      for (const userId of playerIds) {
+        const changes = getPlayerChanges(
+          before,
+          after,
           action,
-          context.author,
-          context.time,
+          context,
+          userId,
         );
-      } else {
-        io.to(players).emit('changes', rev, changes);
+        for (const { socket, session } of players) {
+          if (session.user.id !== userId) continue;
+          if (changes === 'same-action') {
+            const { author, time } = context;
+            socket.emit('action', rev, action, author, time);
+          } else {
+            socket.emit('changes', rev, changes);
+          }
+        }
       }
     }
-    if (actions.some(({ type }) => type === 'node.setOpen')) {
+    if (
+      actions.some(
+        ({ type }) => type === 'node.setOpen' || type === 'character.setHidden',
+      )
+    ) {
       for (const { socket, joined } of getClients(partyId)) {
         sendLive(socket, joined);
       }
@@ -241,12 +267,12 @@ export function startRealtime(
       };
       socket.data.joined = joined;
       void socket.join(getRoom(partyId, isMaster));
-      openSheets.set(partyId, getOpenSheetIds(party.state.nodes));
+      playerViews.set(partyId, getPlayerView(party.state));
       reply({
         ok: true,
         party: isMaster
           ? party
-          : { rev: party.rev, state: getPlayerState(party.state) },
+          : { rev: party.rev, state: getPlayerState(party.state, user.id) },
         members: members.getAll(partyId),
       });
       sendUsers(partyId);
