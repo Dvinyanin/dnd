@@ -59,7 +59,7 @@ export function restorePartyState(
 
 export function getUsedImageIds(state: PartyState): string[] {
   return [
-    ...state.nodes.map((node) => node.map?.image.id),
+    ...state.nodes.map((node) => node.map?.image?.id),
     ...state.characters.map((character) => character.portraitId),
     ...state.templates.map((template) => template.portraitId),
   ].filter((id) => typeof id === 'string');

@@ -8,5 +8,7 @@ export * from './ids.ts';
 export * from './live.ts';
 export * from './log.ts';
 export * from './map.ts';
+export * from './new-character.ts';
 export * from './party.ts';
+export * from './plan.ts';
 export * from './protocol.ts';

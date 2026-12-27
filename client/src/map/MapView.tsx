@@ -8,6 +8,8 @@ import {
 } from 'react';
 import {
   heightFeet,
+  sizes,
+  snapToGrid,
   transformDrawing,
   type Character,
   type Drawing,
@@ -16,11 +18,7 @@ import {
 } from '@dnd/shared';
 import type Konva from 'konva';
 import { Circle, Image, Layer, Rect, Shape, Stage } from 'react-konva';
-import {
-  fromTemplate,
-  getStats,
-  sizes,
-} from '../characters/character-tools.ts';
+import { fromTemplate, getStats } from '../characters/character-tools.ts';
 import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
 import { useParty } from '../party/party-context.ts';
@@ -33,13 +31,14 @@ import {
   type Point,
 } from './camera.ts';
 import { DrawingShape } from './DrawingShape.tsx';
-import { getGridLines, snapToGrid, type CellSelection } from './grid.ts';
+import { getGridLines, type CellSelection } from './grid.ts';
 import { withGroups } from './groups.ts';
 import { MapToolbar } from './MapToolbar.tsx';
 import styles from './MapView.module.css';
 import { Measure } from './Measure.tsx';
 import { measureText } from './measure-text.ts';
 import { ObjectMenu, type MenuTarget } from './ObjectMenu.tsx';
+import { PlanFloor, PlanWalls } from './PlanShape.tsx';
 import {
   getAngle,
   getDistance,
@@ -145,7 +144,9 @@ export function MapView({
   const { state, users, lives, selectedIds, followedLive, act, sendLive } =
     party;
   const { ref, size } = useSize<HTMLDivElement>();
-  const { image, failed } = useImage(`/api/images/${map.image.id}`);
+  const { image, failed } = useImage(
+    map.image ? `/api/images/${map.image.id}` : null,
+  );
   const [movedCamera, setMovedCamera] = useState<Camera | null>(null);
   const [tool, setTool] = useState<Tool>('pointer');
   const [color, setColor] = useState('#ffd35c');
@@ -172,7 +173,9 @@ export function MapView({
     }
   }
 
-  const camera = movedCamera ?? (size && fitCamera(size, map.image));
+  const camera =
+    movedCamera ??
+    (size && fitCamera(size, { width: widthFeet, height: heightFeet(map) }));
   const pixelsPerFoot = camera ? camera.zoom / widthFeet : 1;
   const area = camera && size && getArea(camera, size, widthFeet);
   const areaKey = area && JSON.stringify(area);
@@ -592,6 +595,7 @@ export function MapView({
         onContextMenu={(event) => openMenu(event, null)}
       >
         <Layer listening={false}>
+          {map.plan && <PlanFloor plan={map.plan} widthFeet={widthFeet} />}
           {image && (
             <Image image={image} width={widthFeet} height={heightFeet(map)} />
           )}
@@ -599,6 +603,11 @@ export function MapView({
             <Shape opacity={grid.opacity} sceneFunc={drawGrid} />
           )}
         </Layer>
+        {map.plan && (
+          <Layer listening={false}>
+            <PlanWalls plan={map.plan} cellFeet={grid.cellFeet} />
+          </Layer>
+        )}
         <Layer listening={usingPointer}>
           {drawings.map((drawing) => (
             <DrawingShape
@@ -674,7 +683,7 @@ export function MapView({
       onDrop={handleDrop}
     >
       {renderStage()}
-      {!image && (
+      {map.image && !image && (
         <p className={styles.message}>
           {failed ? 'Не удалось загрузить картинку.' : 'Загрузка карты…'}
         </p>

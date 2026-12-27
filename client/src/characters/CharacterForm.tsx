@@ -1,6 +1,10 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import {
+  roleColors,
+  roleNames,
   roles,
+  sizes,
+  standardConditions,
   type Character,
   type CharacterChanges,
   type Role,
@@ -9,13 +13,7 @@ import { CommitField } from '../CommitField.tsx';
 import { imageTypes, uploadErrorTexts } from '../map/upload-image.ts';
 import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
-import {
-  colors,
-  roleColors,
-  roleNames,
-  sizes,
-  standardConditions,
-} from './character-tools.ts';
+import { colors } from './character-tools.ts';
 import styles from './characters.module.css';
 import { uploadPortrait } from './portrait.ts';
 

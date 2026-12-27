@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, combat, dice with a shared log, ruler, shapes and labels, follow mode. The "Design" section also describes what is not built yet: player roles and MCP.
+Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors. The "Design" section also describes what is not built yet: player roles.
 
 ## Commands
 
@@ -17,6 +17,21 @@ Node 24 or newer. Run everything from the repository root.
 - `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting).
 - `npm test`: all tests. One file: `npm test -- server/src/app.test.ts`; one test: add `-t "part of the name"`.
 - Add a dependency to a package with `npm i <name> -w client` (or `server`, `shared`).
+
+## Working on a change
+
+- Interface texts are in Russian; code, tests and this file are in English.
+- Put a rule about the party into `shared` (an action or a function next to it), so that the server, the client and MCP share it.
+- Ask before committing or pushing: a push to `master` updates the live site. Check a deploy only when asked to.
+- Update this file when a change makes something in it wrong, or when the next agent would need to know it.
+
+A change is ready when:
+
+1. `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm test` and `npm run build` pass. CI runs them too, and a failure stops the deploy.
+2. New logic has tests: pure logic next to it in `shared` or `client`, the server in `server/src/app.test.ts` and `server/src/mcp.test.ts` with real clients on a random port.
+3. A change to the interface was tried in a browser: the tests don't render components or the map. Read [docs/browser-check.md](docs/browser-check.md) first: it explains how to fill a party with data and how to click on a canvas.
+
+Never test on the live site: real parties are stored there, and there is no undo.
 
 ## Python prototype
 
@@ -47,6 +62,8 @@ How the packages fit together:
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
 - Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. Images that no sheet, character or template uses are deleted when the server starts, after a day.
 - The map camera (`client/src/map/camera.ts`) stores zoom as the image width in screen pixels, so changing the width in feet moves the grid but not the picture. Everything drawn on the map uses feet.
+- The map of a sheet is either an uploaded image or a plan (`shared/src/plan.ts`): areas, walls and doors in feet, drawn by `client/src/map/PlanShape.tsx`. Check `map.plan` or `map.image` before using one of them.
+- MCP is `/api/parties/:partyId/mcp`, without sessions: `server/src/mcp.ts` creates a server for each request, `server/src/mcp-tools.ts` holds the tools. They change the party through `act` from `server/src/realtime.ts`, the same function the sockets use; several actions in one `act` are applied all or none.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
@@ -108,12 +125,13 @@ A game master's assistant, not a rules engine: initiative, turns, hit points (te
 
 ### MCP
 
-The server exposes an MCP endpoint, so that an agent can create opponents, run combat and build maps from a description of rooms, walls and doors. Its tools call the same actions as the interface: keep the logic in the actions, not in the client.
+The server exposes an MCP endpoint, so that an agent can create opponents, run combat and build maps from a description of rooms, walls and doors. Its tools call the same actions as the interface: keep the logic in the actions, not in the client. A new action that a game master would ask an agent to do needs a tool too.
+
+The party id in the address is the only access check, the same as for the link. Everything an agent does is written to the log as «Агент».
 
 ## Order of work
 
 1. Character sheets.
 2. Player roles and permissions.
-3. MCP and maps built by an agent.
 
 Postponed: undo, fog of war (a sheet per room partly replaces it) and a built-in map editor.

@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { roles, type Character, type Role } from '@dnd/shared';
+import {
+  getNextName,
+  roleNames,
+  roles,
+  type Character,
+  type Role,
+} from '@dnd/shared';
 import { useParty } from '../party/party-context.ts';
 import { CharacterForm } from './CharacterForm.tsx';
 import {
   createCharacter,
   fromTemplate,
-  getNextName,
-  roleNames,
   toTemplate,
 } from './character-tools.ts';
 import styles from './characters.module.css';

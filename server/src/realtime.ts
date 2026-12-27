@@ -3,6 +3,7 @@ import type { Server as HttpServer } from 'node:http';
 import {
   ActionError,
   actionSchema,
+  applyAction,
   idSchema,
   liveSchema,
   rollAction,
@@ -10,6 +11,7 @@ import {
   type ClientToServerEvents,
   type ConnectedUser,
   type Live,
+  type PartyAction,
   type ServerToClientEvents,
 } from '@dnd/shared';
 import { Server, type DefaultEventsMap } from 'socket.io';
@@ -20,6 +22,8 @@ type SocketData = {
   user?: ConnectedUser;
   live?: Live;
 };
+
+export type Realtime = ReturnType<typeof startRealtime>;
 
 const rollDie = (sides: number) => randomInt(1, sides + 1);
 
@@ -43,6 +47,32 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
       ),
     );
     io.to(partyId).emit('users', [...users.values()]);
+  };
+
+  const act = (
+    partyId: string,
+    user: ConnectedUser,
+    inputs: unknown[],
+  ): PartyAction[] => {
+    const context = { author: user.name, time: Date.now() };
+    const actions = inputs.map((input) => {
+      const parsed = actionSchema.safeParse(input);
+      if (!parsed.success) throw new ActionError('invalid');
+      return rollAction(parsed.data, rollDie);
+    });
+    if (actions.length > 1) {
+      const party = store.get(partyId);
+      if (!party) throw new ActionError('not-found');
+      actions.reduce(
+        (state, action) => applyAction(state, action, context),
+        party.state,
+      );
+    }
+    for (const action of actions) {
+      const rev = store.apply(partyId, action, context);
+      io.to(partyId).emit('action', rev, action, user, context.time);
+    }
+    return actions;
   };
 
   io.on('connection', (socket) => {
@@ -76,14 +106,8 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
       if (typeof reply !== 'function') return;
       const { partyId, user } = socket.data;
       if (!partyId || !user) return reply({ ok: false, error: 'not-joined' });
-      const parsed = actionSchema.safeParse(input);
-      if (!parsed.success) return reply({ ok: false, error: 'invalid' });
-
       try {
-        const action = rollAction(parsed.data, rollDie);
-        const time = Date.now();
-        const rev = store.apply(partyId, action, { author: user.name, time });
-        io.to(partyId).emit('action', rev, action, user, time);
+        act(partyId, user, [input]);
         reply({ ok: true });
       } catch (error) {
         if (!(error instanceof ActionError)) throw error;
@@ -112,5 +136,11 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
     });
   });
 
-  return io;
+  return {
+    act,
+    show: (partyId: string, sheetId: string) => {
+      io.to(partyId).emit('show', sheetId);
+    },
+    close: () => io.close(),
+  };
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
-import { defaultGrid } from '@dnd/shared';
+import { defaultGrid, snapToGrid } from '@dnd/shared';
 import { fitCamera, getArea, showArea, zoomAt } from './camera.ts';
-import { calibrate, getGridLines, snapToGrid } from './grid.ts';
+import { calibrate, getGridLines } from './grid.ts';
 
 test('the whole image fits in the view and is centered', () => {
   const camera = fitCamera(

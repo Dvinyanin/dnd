@@ -13,6 +13,7 @@ import {
 import { coordinateSchema, idSchema, idsSchema } from './ids.ts';
 import { diceSchema } from './log.ts';
 import { gridSchema, mapImageSchema, widthFeetSchema } from './map.ts';
+import { planSchema } from './plan.ts';
 
 const action = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
   z.strictObject({ type: z.literal(type), ...shape });
@@ -35,6 +36,11 @@ export const actionSchema = z.discriminatedUnion('type', [
   action('node.delete', { id: idSchema }),
 
   action('map.setImage', { id: idSchema, image: mapImageSchema }),
+  action('map.setPlan', {
+    id: idSchema,
+    widthFeet: widthFeetSchema,
+    plan: planSchema,
+  }),
   action('map.configure', {
     id: idSchema,
     widthFeet: widthFeetSchema.optional(),

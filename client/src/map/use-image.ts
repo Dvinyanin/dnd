@@ -5,10 +5,11 @@ type LoadedImage = {
   element: HTMLImageElement | null;
 };
 
-export function useImage(url: string) {
+export function useImage(url: string | null) {
   const [loaded, setLoaded] = useState<LoadedImage | null>(null);
 
   useEffect(() => {
+    if (url === null) return;
     const element = new Image();
     element.onload = () => setLoaded({ url, element });
     element.onerror = () => setLoaded({ url, element: null });

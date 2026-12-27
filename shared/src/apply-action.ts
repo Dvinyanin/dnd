@@ -201,10 +201,16 @@ export function applyAction(
 
     case 'map.setImage':
       return updateMap(state, action.id, (map) => ({
-        widthFeet: defaultWidthFeet,
-        grid: defaultGrid,
-        ...map,
+        widthFeet: map?.widthFeet ?? defaultWidthFeet,
+        grid: map?.grid ?? defaultGrid,
         image: action.image,
+      }));
+
+    case 'map.setPlan':
+      return updateMap(state, action.id, (map) => ({
+        widthFeet: action.widthFeet,
+        grid: map?.plan ? map.grid : defaultGrid,
+        plan: action.plan,
       }));
 
     case 'map.configure':

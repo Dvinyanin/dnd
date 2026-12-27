@@ -14,6 +14,7 @@ import {
   type ImageErrorCode,
   type ImageLimits,
 } from './image-store.ts';
+import { createMcp } from './mcp.ts';
 import { createPartyStore } from './party-store.ts';
 import { startRealtime } from './realtime.ts';
 
@@ -53,10 +54,12 @@ export async function createApp({
   await images.removeUnused(parties.usedImageIds(), day);
 
   const app = Fastify({ trustProxy: true });
-  const io = startRealtime(app.server, parties);
+  const realtime = startRealtime(app.server, parties);
+  const mcp = createMcp(parties, realtime);
 
   app.addHook('preClose', async () => {
-    await io.close();
+    await mcp.close();
+    await realtime.close();
   });
   app.addHook('onClose', () => db.close());
 
@@ -107,6 +110,20 @@ export async function createApp({
       }
     },
   );
+
+  app.route<{ Params: { partyId: string } }>({
+    method: ['GET', 'POST', 'DELETE'],
+    url: '/api/parties/:partyId/mcp',
+    config: { rateLimit: { max: 300, timeWindow: '1 minute' } },
+    handler: async (request, reply) => {
+      const { partyId } = request.params;
+      if (!parties.get(partyId)) {
+        return reply.code(404).send({ error: 'not-found' });
+      }
+      reply.hijack();
+      await mcp.handle(partyId, request.raw, reply.raw, request.body);
+    },
+  });
 
   app.get<{ Params: { imageId: string } }>(
     '/api/images/:imageId',

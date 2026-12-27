@@ -5,6 +5,7 @@ export const panels = {
   combat: 'Бой',
   dice: 'Кубики',
   map: 'Карта',
+  agent: 'Агент',
 };
 
 export type Panel = keyof typeof panels;

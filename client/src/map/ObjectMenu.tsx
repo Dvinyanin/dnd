@@ -1,5 +1,4 @@
-import type { Character, Drawing } from '@dnd/shared';
-import { sizes } from '../characters/character-tools.ts';
+import { sizes, type Character, type Drawing } from '@dnd/shared';
 import { HpControls } from '../characters/HpControls.tsx';
 import { useCharacterActions } from '../characters/use-character-actions.ts';
 import { ContextMenu } from '../ContextMenu.tsx';

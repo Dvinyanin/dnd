@@ -1,9 +1,13 @@
 import { useRef, useState } from 'react';
-import type { Character, Drawing, Grid } from '@dnd/shared';
+import {
+  snapToGrid,
+  type Character,
+  type Drawing,
+  type Grid,
+} from '@dnd/shared';
 import type Konva from 'konva';
 import { useParty } from '../party/party-context.ts';
 import type { Point } from './camera.ts';
-import { snapToGrid } from './grid.ts';
 import { withGroups } from './groups.ts';
 
 type Positions = ReadonlyMap<string, Point>;

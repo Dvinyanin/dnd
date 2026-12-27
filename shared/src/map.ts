@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { MapPlan } from './plan.ts';
 
 export const maxImageBytes = 20 * 1024 * 1024;
 
@@ -37,11 +38,10 @@ export type Grid = z.infer<typeof gridSchema>;
 
 export type MapImage = z.infer<typeof mapImageSchema>;
 
-export type SheetMap = {
-  image: MapImage;
-  widthFeet: number;
-  grid: Grid;
-};
+type MapSettings = { widthFeet: number; grid: Grid };
+
+export type SheetMap = MapSettings &
+  ({ image: MapImage; plan?: never } | { plan: MapPlan; image?: never });
 
 export const defaultWidthFeet = 100;
 
@@ -56,6 +56,21 @@ export const defaultGrid: Grid = {
   offsetY: 0,
 };
 
-export function heightFeet({ image, widthFeet }: SheetMap): number {
-  return (widthFeet * image.height) / image.width;
+export function heightFeet({ image, plan, widthFeet }: SheetMap): number {
+  return plan ? plan.heightFeet : (widthFeet * image.height) / image.width;
+}
+
+const round = (value: number) => Math.round(value * 1000) / 1000;
+
+export function snapToGrid(
+  { x, y }: { x: number; y: number },
+  sizeFeet: number,
+  { cellFeet, offsetX, offsetY }: Grid,
+): { x: number; y: number } {
+  const half = (Math.max(1, Math.round(sizeFeet / cellFeet)) * cellFeet) / 2;
+  const snap = (value: number, offset: number) =>
+    round(
+      Math.round((value - half - offset) / cellFeet) * cellFeet + offset + half,
+    );
+  return { x: snap(x, offsetX), y: snap(y, offsetY) };
 }

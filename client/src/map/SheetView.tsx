@@ -73,6 +73,7 @@ export function SheetView({ sheet, panelOpen, onOpenPanel }: SheetViewProps) {
           <button disabled={uploading} onClick={chooseFile}>
             Загрузить картинку
           </button>
+          <p>Или попросите агента нарисовать схему: панель «Агент».</p>
         </div>
       )}
     </div>

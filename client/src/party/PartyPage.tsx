@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AgentPanel } from '../agent/AgentPanel.tsx';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { CharacterPanel } from '../characters/CharacterPanel.tsx';
 import { CombatPanel } from '../combat/CombatPanel.tsx';
+import { CopyButton } from '../CopyButton.tsx';
 import { DicePanel } from '../dice/DicePanel.tsx';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
@@ -49,7 +51,6 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
   const [panel, setPanel] = useState<Panel | null>('characters');
   const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [renaming, setRenaming] = useState(false);
-  const [copied, setCopied] = useState(false);
   const connection = useRef<ReturnType<typeof openParty>>(null);
 
   const followedUser = view.users.find(({ id }) => id === followingId);
@@ -127,17 +128,6 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
     setSelectedSheetId(id);
   };
 
-  const handleCopy = async () => {
-    const link = `${location.origin}/p/${partyId}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      prompt('Ссылка на партию', link);
-    }
-  };
-
   const context: PartyContextValue = {
     partyId,
     state,
@@ -192,9 +182,10 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
                 </button>
               </h1>
             )}
-            <button onClick={handleCopy}>
-              {copied ? 'Скопировано' : 'Скопировать ссылку'}
-            </button>
+            <CopyButton
+              text={`${location.origin}/p/${partyId}`}
+              label="Скопировать ссылку"
+            />
           </header>
 
           <SheetTree
@@ -261,6 +252,7 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
                 {panel === 'characters' && <CharacterPanel />}
                 {panel === 'combat' && <CombatPanel />}
                 {panel === 'dice' && <DicePanel />}
+                {panel === 'agent' && <AgentPanel />}
               </SidePanel>
             )}
           </div>

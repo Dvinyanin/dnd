@@ -33,20 +33,22 @@ export function MapPanel({
   onReplace,
   onRemove,
 }: MapPanelProps) {
-  const { grid, widthFeet } = map;
+  const { grid, widthFeet, plan } = map;
   const height = heightFeet(map);
 
   return (
     <SidePanel label="Карта">
       <section>
         <h3>Размер</h3>
-        <NumberField
-          label="Ширина карты, футы"
-          {...widthFeetLimits}
-          step={5}
-          value={widthFeet}
-          onChange={(value) => onChange({ widthFeet: value })}
-        />
+        {!plan && (
+          <NumberField
+            label="Ширина карты, футы"
+            {...widthFeetLimits}
+            step={5}
+            value={widthFeet}
+            onChange={(value) => onChange({ widthFeet: value })}
+          />
+        )}
         <p className={styles.hint}>
           {format(widthFeet)} × {format(height)} футов,{' '}
           {format(widthFeet / grid.cellFeet)} × {format(height / grid.cellFeet)}{' '}
@@ -135,28 +137,32 @@ export function MapPanel({
         </div>
       </section>
 
-      <section>
-        <h3>На картинке уже есть сетка</h3>
-        <p className={styles.hint}>
-          Обведите на карте квадрат по её клеткам, и масштаб посчитается сам.
-          Чем больше клеток, тем точнее.
-        </p>
-        <NumberField
-          label="Клеток по стороне квадрата"
-          min={1}
-          max={1000}
-          step={1}
-          value={cellCount}
-          onChange={(count) => onCellCountChange(Math.round(count))}
-        />
-        <button aria-pressed={selectingCells} onClick={onToggleSelecting}>
-          {selectingCells ? 'Отменить' : 'Обвести клетки'}
-        </button>
-      </section>
+      {!plan && (
+        <section>
+          <h3>На картинке уже есть сетка</h3>
+          <p className={styles.hint}>
+            Обведите на карте квадрат по её клеткам, и масштаб посчитается сам.
+            Чем больше клеток, тем точнее.
+          </p>
+          <NumberField
+            label="Клеток по стороне квадрата"
+            min={1}
+            max={1000}
+            step={1}
+            value={cellCount}
+            onChange={(count) => onCellCountChange(Math.round(count))}
+          />
+          <button aria-pressed={selectingCells} onClick={onToggleSelecting}>
+            {selectingCells ? 'Отменить' : 'Обвести клетки'}
+          </button>
+        </section>
+      )}
 
       <section>
-        <h3>Картинка</h3>
-        <button onClick={onReplace}>Заменить</button>
+        <h3>{plan ? 'Схема' : 'Картинка'}</h3>
+        <button onClick={onReplace}>
+          {plan ? 'Заменить картинкой' : 'Заменить'}
+        </button>
         <button onClick={onRemove}>Убрать карту</button>
       </section>
     </SidePanel>

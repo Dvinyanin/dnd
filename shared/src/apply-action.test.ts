@@ -1,7 +1,14 @@
 import { describe, expect, test } from 'vitest';
 import type { PartyAction } from './actions.ts';
 import { applyAction as apply, maxNodes } from './apply-action.ts';
-import { createPartyState, type PartyState, type TreeNode } from './party.ts';
+import { defaultGrid, heightFeet } from './map.ts';
+import {
+  createPartyState,
+  getUsedImageIds,
+  type PartyState,
+  type TreeNode,
+} from './party.ts';
+import { planSchema } from './plan.ts';
 
 const directory = (id: string, parentId: string | null = null): TreeNode => ({
   id,
@@ -149,6 +156,30 @@ describe('map', () => {
   test('a map can be removed', () => {
     const result = applyAction(withMap, { type: 'map.remove', id: 'hall' });
     expect(result).toEqual(state);
+  });
+
+  test('a plan replaces an image, and an image replaces a plan', () => {
+    const plan = planSchema.parse({
+      heightFeet: 40,
+      areas: [{ shape: 'rect', x: 5, y: 5, width: 20, height: 15 }],
+    });
+    const planned = applyAction(withMap, {
+      type: 'map.setPlan',
+      id: 'hall',
+      widthFeet: 60,
+      plan,
+    });
+    const map = mapOf(planned);
+    expect(map).toEqual({ widthFeet: 60, grid: defaultGrid, plan });
+    expect(map && heightFeet(map)).toBe(40);
+    expect(getUsedImageIds(planned)).toEqual([]);
+
+    const result = applyAction(planned, {
+      type: 'map.setImage',
+      id: 'hall',
+      image,
+    });
+    expect(mapOf(result)).toEqual({ widthFeet: 60, grid: defaultGrid, image });
   });
 
   test('a directory has no map', () => {
