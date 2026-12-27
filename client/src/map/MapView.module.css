@@ -1,0 +1,30 @@
+.view {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.view:active {
+  cursor: grabbing;
+}
+
+.view[data-selecting] {
+  cursor: crosshair;
+}
+
+.message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.fit {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+}

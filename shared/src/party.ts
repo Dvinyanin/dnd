@@ -1,3 +1,5 @@
+import type { SheetMap } from './map.ts';
+
 export type TreeNodeKind = 'directory' | 'sheet';
 
 export type TreeNode = {
@@ -5,6 +7,7 @@ export type TreeNode = {
   parentId: string | null;
   kind: TreeNodeKind;
   name: string;
+  map?: SheetMap;
 };
 
 export type PartyState = {

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Action } from '@dnd/shared';
 import { CenteredCard } from '../CenteredCard.tsx';
+import { SheetView } from '../map/SheetView.tsx';
 import { saveRecentParty } from '../storage.ts';
 import {
   initialView,
   openParty,
   type ActionError,
   type PartyView,
+  type SendAction,
 } from './party-connection.ts';
 import { NameInput } from './NameInput.tsx';
 import styles from './PartyPage.module.css';
@@ -69,7 +70,8 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
     (node) => node.id === selectedId && node.kind === 'sheet',
   );
 
-  const act = (action: Action) => connection.current?.act(action) ?? false;
+  const act: SendAction = (action, onSettled) =>
+    connection.current?.act(action, onSettled) ?? false;
 
   const handleSelect = (id: string) => {
     setSelectedId(id);
@@ -144,12 +146,16 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
 
       <main className={styles.content}>
         {sheet ? (
-          <>
-            <h2>{sheet.name}</h2>
-            <p>Здесь будет карта.</p>
-          </>
+          <SheetView
+            key={sheet.id}
+            partyId={partyId}
+            sheet={sheet}
+            onAction={act}
+          />
         ) : (
-          <p>Выберите лист слева или создайте новый.</p>
+          <p className={styles.empty}>
+            Выберите лист слева или создайте новый.
+          </p>
         )}
       </main>
 

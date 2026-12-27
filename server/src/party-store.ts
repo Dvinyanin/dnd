@@ -1,7 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import {
   ActionError,
   applyAction,
@@ -10,13 +8,10 @@ import {
   type PartyState,
 } from '@dnd/shared';
 
-export type PartyStore = ReturnType<typeof openPartyStore>;
+export type PartyStore = ReturnType<typeof createPartyStore>;
 
-export function openPartyStore(dataDir: string) {
-  mkdirSync(dataDir, { recursive: true });
-  const db = new DatabaseSync(join(dataDir, 'dnd.sqlite'));
+export function createPartyStore(db: DatabaseSync) {
   db.exec(`
-    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS parties (
       id TEXT PRIMARY KEY,
       rev INTEGER NOT NULL,
@@ -30,6 +25,7 @@ export function openPartyStore(dataDir: string) {
     'INSERT INTO parties (id, rev, state) VALUES (?, 0, ?)',
   );
   const select = db.prepare('SELECT rev, state FROM parties WHERE id = ?');
+  const selectStates = db.prepare('SELECT state FROM parties');
   const update = db.prepare(
     'UPDATE parties SET rev = ?, state = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
   );
@@ -61,8 +57,13 @@ export function openPartyStore(dataDir: string) {
       return rev;
     },
 
-    close() {
-      db.close();
+    usedImageIds(): Set<string> {
+      const ids = new Set<string>();
+      for (const row of selectStates.iterate()) {
+        const { nodes } = JSON.parse(String(row.state)) as PartyState;
+        for (const node of nodes) if (node.map) ids.add(node.map.image.id);
+      }
+      return ids;
     },
   };
 }

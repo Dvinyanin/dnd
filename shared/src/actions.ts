@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gridSchema, mapImageSchema, widthFeetSchema } from './map.ts';
 
 export const nameSchema = z.string().trim().min(1).max(100);
 
@@ -29,6 +30,21 @@ export const actionSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('node.delete'),
+    id: idSchema,
+  }),
+  z.strictObject({
+    type: z.literal('map.setImage'),
+    id: idSchema,
+    image: mapImageSchema,
+  }),
+  z.strictObject({
+    type: z.literal('map.configure'),
+    id: idSchema,
+    widthFeet: widthFeetSchema.optional(),
+    grid: gridSchema.partial().optional(),
+  }),
+  z.strictObject({
+    type: z.literal('map.remove'),
     id: idSchema,
   }),
 ]);

@@ -99,6 +99,68 @@ test('delete removes everything inside a directory', () => {
   expect(result.nodes.map((node) => node.id)).toEqual(['forest']);
 });
 
+describe('map', () => {
+  const image = { id: 'image-0001', width: 2000, height: 1000 };
+  const withMap = run({ type: 'map.setImage', id: 'hall', image });
+  const mapOf = (result: PartyState) =>
+    result.nodes.find((node) => node.id === 'hall')?.map;
+
+  test('a new image gets a default size and a 5-foot grid', () => {
+    expect(mapOf(withMap)).toMatchObject({
+      image,
+      widthFeet: 100,
+      grid: { visible: true, cellFeet: 5 },
+    });
+  });
+
+  test('settings change one by one and survive a new image', () => {
+    const configured = applyAction(withMap, {
+      type: 'map.configure',
+      id: 'hall',
+      widthFeet: 60,
+      grid: { thickness: 3 },
+    });
+    const sharper = { id: 'image-0002', width: 4000, height: 2000 };
+    const result = applyAction(configured, {
+      type: 'map.setImage',
+      id: 'hall',
+      image: sharper,
+    });
+    expect(mapOf(result)).toMatchObject({
+      image: sharper,
+      widthFeet: 60,
+      grid: { thickness: 3, cellFeet: 5 },
+    });
+  });
+
+  test('moving a sheet keeps its map', () => {
+    const result = applyAction(withMap, {
+      type: 'node.move',
+      id: 'hall',
+      parentId: null,
+      beforeId: null,
+    });
+    expect(mapOf(result)).toEqual(mapOf(withMap));
+  });
+
+  test('a map can be removed', () => {
+    const result = applyAction(withMap, { type: 'map.remove', id: 'hall' });
+    expect(result).toEqual(state);
+  });
+
+  test('a directory has no map', () => {
+    expect(() => run({ type: 'map.setImage', id: 'castle', image })).toThrow(
+      'invalid',
+    );
+  });
+
+  test('settings need an image first', () => {
+    expect(() =>
+      run({ type: 'map.configure', id: 'hall', widthFeet: 50 }),
+    ).toThrow('not-found');
+  });
+});
+
 test('rename of a deleted node is rejected', () => {
   expect(() =>
     run({ type: 'node.rename', id: 'missing', name: 'New' }),

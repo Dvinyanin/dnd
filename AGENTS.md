@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: a party by link, joining by name, the tree of directories and sheets, live synchronization, storage. There are no maps yet: the "Design" section describes the target.
+Working now: a party by link, joining by name, the tree of directories and sheets, live synchronization, storage, a map image with a grid on a sheet. There are no tokens yet: the "Design" section describes the target.
 
 ## Commands
 
@@ -32,7 +32,7 @@ Don't carry over these parts of it:
 
 ## Stack
 
-One repository with three TypeScript packages (npm workspaces). Konva is not installed yet: add it with the map.
+One repository with three TypeScript packages (npm workspaces).
 
 - `client`: React, Vite, the map on canvas via Konva (react-konva).
 - `server`: Node.js, Fastify for HTTP and image uploads, Socket.IO for live events, SQLite through Node's built-in `node:sqlite` for data, map images in a folder on disk.
@@ -42,6 +42,8 @@ How the packages fit together:
 
 - A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
+- Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. Images that no sheet uses are deleted when the server starts, after a day.
+- The map camera (`client/src/map/camera.ts`) stores zoom as the image width in screen pixels, so changing the width in feet moves the grid but not the picture. Everything drawn on the map uses feet.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
@@ -53,7 +55,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 
 - The SSH key in the `DEPLOY_KEY` secret can only run that script.
 - The files in `deploy/` are not updated by a deploy: after changing them, copy them to `/opt/dnd` by hand.
-- Parties are stored in the `dnd_app-data` Docker volume. There are no backups yet.
+- Parties and images are stored in the `dnd_app-data` Docker volume. There are no backups yet.
 - The server also runs a VPN and has 1 GB of RAM without swap. Keep the memory limits in `deploy/compose.yml`, don't build on the server, and leave port 80, UDP 443 and other containers and images alone.
 
 ## Design
@@ -69,7 +71,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - Coordinates and sizes on a sheet are stored in feet, not pixels, so replacing the image with a sharper one moves nothing.
 - On upload the user sets the image width in feet; the height follows from the proportions.
 - Grid settings per sheet: cell size in feet (5 by default), line thickness, color, opacity, offset.
-- For an image with a grid already drawn on it, the user outlines one cell and the scale is calculated from it.
+- For an image with a grid already drawn on it, the user outlines a square of one or more cells, and the scale and offset are calculated from it.
 
 ### Synchronization
 

@@ -1,28 +1,70 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import type { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { nameSchema } from '@dnd/shared';
+import { maxImageBytes, nameSchema } from '@dnd/shared';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import Fastify from 'fastify';
 import { z } from 'zod';
-import { openPartyStore } from './party-store.ts';
+import {
+  createImageStore,
+  ImageError,
+  type ImageErrorCode,
+  type ImageLimits,
+} from './image-store.ts';
+import { createPartyStore } from './party-store.ts';
 import { startRealtime } from './realtime.ts';
 
 const clientDist = fileURLToPath(new URL('../../client/dist', import.meta.url));
 
 const createPartySchema = z.strictObject({ name: nameSchema });
 
-export async function createApp({ dataDir }: { dataDir: string }) {
+const megabyte = 1024 * 1024;
+const day = 24 * 60 * 60 * 1000;
+
+const defaultImageLimits: ImageLimits = {
+  fileBytes: maxImageBytes,
+  partyBytes: 500 * megabyte,
+  totalBytes: 2000 * megabyte,
+};
+
+const imageErrorStatus: Record<ImageErrorCode, number> = {
+  'too-large': 413,
+  unsupported: 415,
+  'storage-full': 507,
+};
+
+type AppOptions = {
+  dataDir: string;
+  imageLimits?: ImageLimits;
+};
+
+export async function createApp({
+  dataDir,
+  imageLimits = defaultImageLimits,
+}: AppOptions) {
+  mkdirSync(dataDir, { recursive: true });
+  const db = new DatabaseSync(join(dataDir, 'dnd.sqlite'));
+  db.exec('PRAGMA journal_mode = WAL');
+  const parties = createPartyStore(db);
+  const images = createImageStore(db, dataDir, imageLimits);
+  await images.removeUnused(parties.usedImageIds(), day);
+
   const app = Fastify({ trustProxy: true });
-  const store = openPartyStore(dataDir);
-  const io = startRealtime(app.server, store);
+  const io = startRealtime(app.server, parties);
 
   app.addHook('preClose', async () => {
     await io.close();
   });
-  app.addHook('onClose', () => store.close());
+  app.addHook('onClose', () => db.close());
 
   await app.register(rateLimit, { global: false });
+
+  app.addContentTypeParser(/^image\//, (_, payload, done) => {
+    done(null, payload);
+  });
 
   app.get('/api/health', () => ({ status: 'ok' }));
 
@@ -32,7 +74,51 @@ export async function createApp({ dataDir }: { dataDir: string }) {
     (request, reply) => {
       const body = createPartySchema.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: 'invalid' });
-      return reply.code(201).send({ id: store.create(body.data.name) });
+      return reply.code(201).send({ id: parties.create(body.data.name) });
+    },
+  );
+
+  app.post<{ Params: { partyId: string }; Body: Readable }>(
+    '/api/parties/:partyId/images',
+    {
+      bodyLimit: Number.MAX_SAFE_INTEGER,
+      config: { rateLimit: { max: 120, timeWindow: '1 hour' } },
+    },
+    async (request, reply) => {
+      const { partyId } = request.params;
+      if (!request.headers['content-type']?.startsWith('image/')) {
+        return reply.code(415).send({ error: 'unsupported' });
+      }
+      if (!parties.get(partyId)) {
+        return reply.code(404).send({ error: 'not-found' });
+      }
+      try {
+        const id = await images.add(
+          partyId,
+          request.body,
+          Number(request.headers['content-length'] ?? 0),
+        );
+        return reply.code(201).send({ id });
+      } catch (error) {
+        if (!(error instanceof ImageError)) throw error;
+        return reply
+          .code(imageErrorStatus[error.code])
+          .send({ error: error.code });
+      }
+    },
+  );
+
+  app.get<{ Params: { imageId: string } }>(
+    '/api/images/:imageId',
+    (request, reply) => {
+      const image = images.get(request.params.imageId);
+      if (!image) return reply.code(404).send({ error: 'not-found' });
+      return reply
+        .type(image.type)
+        .header('Content-Length', image.size)
+        .header('Cache-Control', 'private, max-age=31536000, immutable')
+        .header('X-Content-Type-Options', 'nosniff')
+        .send(image.stream());
     },
   );
 

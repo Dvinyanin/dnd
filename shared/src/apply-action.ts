@@ -1,4 +1,5 @@
 import type { Action } from './actions.ts';
+import { defaultGrid, defaultWidthFeet, type SheetMap } from './map.ts';
 import { isInside, type PartyState, type TreeNode } from './party.ts';
 
 export const maxNodes = 2000;
@@ -24,6 +25,22 @@ function checkParent(nodes: TreeNode[], parentId: string | null) {
   if (parentId !== null && findNode(nodes, parentId).kind !== 'directory') {
     throw new ActionError('invalid');
   }
+}
+
+function updateMap(
+  state: PartyState,
+  id: string,
+  change: (map: SheetMap | undefined) => SheetMap | undefined,
+): PartyState {
+  const sheet = findNode(state.nodes, id);
+  if (sheet.kind !== 'sheet') throw new ActionError('invalid');
+  const { map, ...rest } = sheet;
+  const nextMap = change(map);
+  const nextSheet = nextMap ? { ...rest, map: nextMap } : rest;
+  return {
+    ...state,
+    nodes: state.nodes.map((node) => (node.id === id ? nextSheet : node)),
+  };
 }
 
 function insertBefore(
@@ -86,5 +103,26 @@ export function applyAction(state: PartyState, action: Action): PartyState {
         ...state,
         nodes: nodes.filter((node) => !isInside(nodes, node.id, action.id)),
       };
+
+    case 'map.setImage':
+      return updateMap(state, action.id, (map) => ({
+        widthFeet: defaultWidthFeet,
+        grid: defaultGrid,
+        ...map,
+        image: action.image,
+      }));
+
+    case 'map.configure':
+      return updateMap(state, action.id, (map) => {
+        if (!map) throw new ActionError('not-found');
+        return {
+          ...map,
+          widthFeet: action.widthFeet ?? map.widthFeet,
+          grid: { ...map.grid, ...action.grid },
+        };
+      });
+
+    case 'map.remove':
+      return updateMap(state, action.id, () => undefined);
   }
 }

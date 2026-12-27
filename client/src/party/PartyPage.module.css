@@ -22,7 +22,7 @@
 }
 
 .header h1 {
-  max-width: 100%;
+  width: 100%;
   font-size: 20px;
 }
 
@@ -69,19 +69,15 @@
 }
 
 .content {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 8px;
+  display: flex;
   min-width: 0;
-  padding: 24px;
-  color: var(--muted);
+  min-height: 0;
 }
 
-.content h2 {
-  max-width: 100%;
-  color: var(--text);
-  overflow-wrap: anywhere;
+.empty {
+  margin: auto;
+  padding: 24px;
+  color: var(--muted);
 }
 
 .error {

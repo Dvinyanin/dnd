@@ -6,6 +6,15 @@ export {
   type ActionErrorCode,
 } from './apply-action.ts';
 export {
+  gridLimits,
+  heightFeet,
+  maxImageBytes,
+  widthFeetLimits,
+  type Grid,
+  type MapImage,
+  type SheetMap,
+} from './map.ts';
+export {
   isInside,
   type Party,
   type PartyState,

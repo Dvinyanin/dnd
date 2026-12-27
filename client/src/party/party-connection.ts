@@ -20,6 +20,8 @@ export type PartyView = {
   error: ActionError | null;
 };
 
+export type SendAction = (action: Action, onSettled?: () => void) => boolean;
+
 export const initialView: PartyView = {
   status: 'connecting',
   party: null,
@@ -74,17 +76,21 @@ export function openParty(
     update({ party: { rev, state: applyAction(party.state, action) } });
   });
 
+  const act: SendAction = (action, onSettled) => {
+    if (view.status !== 'online') {
+      update({ error: 'offline' });
+      onSettled?.();
+      return false;
+    }
+    socket.emit('act', action, (result) => {
+      update({ error: result.ok ? null : result.error });
+      onSettled?.();
+    });
+    return true;
+  };
+
   return {
-    act(action: Action): boolean {
-      if (view.status !== 'online') {
-        update({ error: 'offline' });
-        return false;
-      }
-      socket.emit('act', action, (result) => {
-        update({ error: result.ok ? null : result.error });
-      });
-      return true;
-    },
+    act,
     dismissError() {
       update({ error: null });
     },
