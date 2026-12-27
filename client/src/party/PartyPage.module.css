@@ -1,0 +1,99 @@
+.page {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  height: 100vh;
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header h1 {
+  max-width: 100%;
+  font-size: 20px;
+}
+
+.title {
+  max-width: 100%;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-color: transparent;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.users {
+  max-height: 30%;
+  padding: 14px;
+  border-top: 1px solid var(--border);
+  overflow-y: auto;
+}
+
+.users h2 {
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.users ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.users li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.rename {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.content {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 24px;
+  color: var(--muted);
+}
+
+.content h2 {
+  max-width: 100%;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 40px);
+  padding: 12px 16px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  background: var(--panel);
+}

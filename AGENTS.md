@@ -6,14 +6,14 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-So far there is only a skeleton: the client connects to the server and shows how many clients are online. The "Design" section describes the target.
+Working now: a party by link, joining by name, the tree of directories and sheets, live synchronization, storage. There are no maps yet: the "Design" section describes the target.
 
 ## Commands
 
 Node 24 or newer. Run everything from the repository root.
 
 - `npm run dev`: server on port 3000 and the Vite client on port 5173, which proxies `/api` and `/socket.io` to the server.
-- `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default).
+- `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default), `DATA_DIR` the data folder (`data/`).
 - `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting).
 - `npm test`: all tests. One file: `npm test -- server/src/app.test.ts`; one test: add `-t "part of the name"`.
 - Add a dependency to a package with `npm i <name> -w client` (or `server`, `shared`).
@@ -32,14 +32,16 @@ Don't carry over these parts of it:
 
 ## Stack
 
-One repository with three TypeScript packages (npm workspaces). Konva and SQLite are not installed yet: add them with the first feature that needs them.
+One repository with three TypeScript packages (npm workspaces). Konva is not installed yet: add it with the map.
 
 - `client`: React, Vite, the map on canvas via Konva (react-konva).
-- `server`: Node.js, Fastify for HTTP and image uploads, Socket.IO for live events, SQLite (better-sqlite3) for data, map images in a folder on disk.
+- `server`: Node.js, Fastify for HTTP and image uploads, Socket.IO for live events, SQLite through Node's built-in `node:sqlite` for data, map images in a folder on disk.
 - `shared`: types, the list of actions and the combat logic, used by both sides.
 
 How the packages fit together:
 
+- A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
+- `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
@@ -51,6 +53,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 
 - The SSH key in the `DEPLOY_KEY` secret can only run that script.
 - The files in `deploy/` are not updated by a deploy: after changing them, copy them to `/opt/dnd` by hand.
+- Parties are stored in the `dnd_app-data` Docker volume. There are no backups yet.
 - The server also runs a VPN and has 1 GB of RAM without swap. Keep the memory limits in `deploy/compose.yml`, don't build on the server, and leave port 80, UDP 443 and other containers and images alone.
 
 ## Design
@@ -73,8 +76,8 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - The server holds the party state. Clients send actions; the server applies each one and broadcasts it to everyone in the party.
 - When two people change the same value, the last change wins. Hit points change by a delta, so damage from two people adds up.
 - After a reconnect the client receives the full state again.
-- Undo reverts only the user's own last action, so every action needs an inverse.
-- Every action records its author.
+- Every action is broadcast with its author.
+- Undo is postponed (user decision). When it is added, it must revert only the user's own last action.
 
 ### Viewing
 
@@ -98,11 +101,11 @@ The server exposes an MCP endpoint, so that an agent can create opponents, run c
 
 ## Order of work
 
-1. Party by link, the sheet tree, map image and grid in feet, tokens, synchronization, undo, follow mode.
+1. Party by link, the sheet tree, map image and grid in feet, tokens, synchronization, follow mode.
 2. Combat.
 3. Dice with a shared log, ruler and area shapes.
 4. Character sheets.
 5. Player roles and permissions.
 6. MCP and maps built by an agent.
 
-Postponed: fog of war (a sheet per room partly replaces it) and a built-in map editor.
+Postponed: undo, fog of war (a sheet per room partly replaces it) and a built-in map editor.

@@ -1,31 +1,7 @@
-import { useEffect, useState } from 'react';
-import { socket } from './socket.ts';
+import { HomePage } from './home/HomePage.tsx';
+import { PartyEntrance } from './party/PartyEntrance.tsx';
 
 export function App() {
-  const [connectedCount, setConnectedCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    const handleDisconnect = () => setConnectedCount(null);
-
-    socket.on('presence', setConnectedCount);
-    socket.on('disconnect', handleDisconnect);
-    socket.connect();
-
-    return () => {
-      socket.off('presence', setConnectedCount);
-      socket.off('disconnect', handleDisconnect);
-      socket.disconnect();
-    };
-  }, []);
-
-  return (
-    <main>
-      <h1>D&D</h1>
-      <p>
-        {connectedCount === null
-          ? 'Нет связи с сервером'
-          : `Подключено: ${connectedCount}`}
-      </p>
-    </main>
-  );
+  const partyId = /^\/p\/([\w-]+)\/?$/.exec(location.pathname)?.[1];
+  return partyId ? <PartyEntrance partyId={partyId} /> : <HomePage />;
 }

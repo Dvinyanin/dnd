@@ -10,9 +10,11 @@
   },
   "dependencies": {
     "@dnd/shared": "*",
+    "@fastify/rate-limit": "^11.3.1",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

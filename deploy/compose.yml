@@ -6,6 +6,8 @@ services:
     init: true
     restart: unless-stopped
     mem_limit: 200m
+    volumes:
+      - app-data:/data
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/api/health']
       interval: 30s
@@ -26,4 +28,5 @@ services:
       - app
 
 volumes:
+  app-data:
   caddy-data:

@@ -1,0 +1,102 @@
+.tree {
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.level {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level .level {
+  padding-left: 16px;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row[data-selected] {
+  background: var(--selected);
+}
+
+.row[data-dragged] {
+  opacity: 0.4;
+}
+
+.row[data-drop='inside'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.row[data-drop='before'] {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+.row[data-drop='after'] {
+  box-shadow: 0 2px 0 var(--accent);
+}
+
+.row button,
+.row button:hover {
+  border-color: transparent;
+  background: none;
+}
+
+.name {
+  flex: 1;
+  min-width: 60px;
+  padding: 5px 6px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon {
+  display: inline-block;
+  width: 18px;
+  color: var(--muted);
+}
+
+.tools {
+  display: none;
+}
+
+.row:hover .tools,
+.row:focus-within .tools {
+  display: flex;
+}
+
+.tools button {
+  padding: 4px 5px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tools button:hover {
+  color: var(--text);
+}
+
+@media (hover: none) {
+  .tools {
+    display: flex;
+  }
+}

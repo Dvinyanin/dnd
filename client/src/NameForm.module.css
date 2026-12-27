@@ -1,0 +1,17 @@
+.form {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+
+.label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.label input {
+  color: var(--text);
+}
