@@ -79,8 +79,10 @@ export function getNextName(name: string, names: string[]): string {
 }
 
 export function copyCharacter(source: Character, names: string[]): Character {
+  const { groupId, ...rest } = source;
+  void groupId;
   return {
-    ...source,
+    ...rest,
     id: createId(),
     name: getNextName(source.name, names),
     initiative: null,
@@ -92,8 +94,8 @@ export function copyCharacter(source: Character, names: string[]): Character {
 }
 
 export function toTemplate(character: Character): CharacterTemplate {
-  const { initiative, locked, place, ...profile } = character;
-  void [initiative, locked, place];
+  const { initiative, locked, place, groupId, ...profile } = character;
+  void [initiative, locked, place, groupId];
   return {
     ...profile,
     id: createId(),

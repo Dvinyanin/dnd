@@ -47,6 +47,7 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
     new Set(),
   );
   const [panel, setPanel] = useState<Panel | null>('characters');
+  const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const [copied, setCopied] = useState(false);
   const connection = useRef<ReturnType<typeof openParty>>(null);
@@ -154,6 +155,13 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
         if (!next.delete(id)) next.add(id);
         return next;
       }),
+    openPanel: setPanel,
+    propertiesRequest,
+    showProperties: (id) => {
+      setSelectedIds(new Set([id]));
+      setPanel('characters');
+      setPropertiesRequest((count) => count + 1);
+    },
     stopFollowing,
   };
 

@@ -29,6 +29,11 @@
   list-style: none;
 }
 
+.characters {
+  max-height: 35vh;
+  overflow-y: auto;
+}
+
 .item {
   display: grid;
   flex: 1;

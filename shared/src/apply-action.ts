@@ -8,7 +8,12 @@ import {
   removeParticipants,
   type Combat,
 } from './combat.ts';
-import { maxDrawings, type Drawing } from './drawing.ts';
+import {
+  drawingSchema,
+  maxDrawings,
+  transformDrawing,
+  type Drawing,
+} from './drawing.ts';
 import { maxLogEntries, type LogEvent } from './log.ts';
 import { defaultGrid, defaultWidthFeet, type SheetMap } from './map.ts';
 import { isInside, type PartyState, type TreeNode } from './party.ts';
@@ -97,6 +102,16 @@ function updateCharacters(
   };
 }
 
+function setGroup<T extends { groupId?: string | undefined }>(
+  item: T,
+  groupId: string | null,
+): T {
+  const next = { ...item };
+  if (groupId) next.groupId = groupId;
+  else delete next.groupId;
+  return next;
+}
+
 function updateCombat(
   state: PartyState,
   change: (combat: Combat) => Combat | null,
@@ -178,7 +193,7 @@ export function applyAction(
         nodes: nodes.filter((node) => !deleted.has(node.id)),
         characters: characters.map((character) =>
           character.place && deleted.has(character.place.sheetId)
-            ? { ...character, place: null }
+            ? { ...setGroup(character, null), place: null }
             : character,
         ),
       };
@@ -212,24 +227,50 @@ export function applyAction(
         return [...drawings, action.drawing];
       });
 
-    case 'drawing.move':
+    case 'drawing.transform': {
+      const { map } = findSheet(state, action.sheetId);
+      const { cellFeet } = map?.grid ?? defaultGrid;
       return updateDrawings(state, action.sheetId, (drawings) => {
-        const moved = {
-          ...find(drawings, action.id),
-          x: action.x,
-          y: action.y,
-        };
-        return drawings.map((item) => (item.id === moved.id ? moved : item));
+        const changed = new Map(
+          action.changes.map((change) => {
+            const drawing = find(drawings, change.id);
+            const next = transformDrawing(drawing, change, cellFeet);
+            if (!drawingSchema.safeParse(next).success) {
+              throw new ActionError('invalid');
+            }
+            return [change.id, next];
+          }),
+        );
+        return drawings.map((item) => changed.get(item.id) ?? item);
       });
+    }
 
     case 'drawing.delete':
       return updateDrawings(state, action.sheetId, (drawings) => {
-        find(drawings, action.id);
-        return drawings.filter((item) => item.id !== action.id);
+        const deleted = new Set(action.ids);
+        for (const id of deleted) find(drawings, id);
+        return drawings.filter((item) => !deleted.has(item.id));
       });
 
     case 'drawing.clear':
       return updateDrawings(state, action.sheetId, () => []);
+
+    case 'group.set': {
+      const { sheetId, groupId } = action;
+      const ids = new Set(action.ids);
+      const { drawings = [] } = findSheet(state, sheetId);
+      const tokens = characters.filter(
+        ({ place }) => place?.sheetId === sheetId,
+      );
+      for (const id of ids) find([...tokens, ...drawings], id);
+      const change = <T extends Character | Drawing>(item: T) =>
+        ids.has(item.id) ? setGroup(item, groupId) : item;
+      return updateDrawings(
+        { ...state, characters: characters.map(change) },
+        sheetId,
+        (items) => items.map(change),
+      );
+    }
 
     case 'character.create': {
       const { character } = action;
@@ -256,13 +297,17 @@ export function applyAction(
       return updateCharacters(state, [...places.keys()], (character) => {
         const place = places.get(character.id);
         if (!place) return character;
-        return { ...character, place: { sheetId, x: place.x, y: place.y } };
+        const sameSheet = character.place?.sheetId === sheetId;
+        return {
+          ...(sameSheet ? character : setGroup(character, null)),
+          place: { sheetId, x: place.x, y: place.y },
+        };
       });
     }
 
     case 'character.unplace':
       return updateCharacters(state, action.ids, (character) => ({
-        ...character,
+        ...setGroup(character, null),
         place: null,
       }));
 

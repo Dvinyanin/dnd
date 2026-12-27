@@ -1,5 +1,6 @@
 export const tools = {
   pointer: 'Курсор',
+  marquee: 'Рамка',
   ruler: 'Линейка',
   circle: 'Круг',
   cone: 'Конус',

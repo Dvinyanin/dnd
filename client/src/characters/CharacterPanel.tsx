@@ -1,9 +1,8 @@
-import { useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { roles, type Character, type Role } from '@dnd/shared';
 import { useParty } from '../party/party-context.ts';
 import { CharacterForm } from './CharacterForm.tsx';
 import {
-  copyCharacter,
   createCharacter,
   fromTemplate,
   getNextName,
@@ -14,23 +13,33 @@ import styles from './characters.module.css';
 import { setDragSource } from './drag-data.ts';
 import { HpBar } from './HpBar.tsx';
 import { HpControls } from './HpControls.tsx';
+import { useCharacterActions } from './use-character-actions.ts';
 
 export function CharacterPanel() {
-  const { state, sheetId, selectedIds, act, select, toggleSelected } =
-    useParty();
+  const {
+    state,
+    sheetId,
+    selectedIds,
+    propertiesRequest,
+    act,
+    select,
+    toggleSelected,
+  } = useParty();
+  const properties = useRef<HTMLElement>(null);
   const [newRole, setNewRole] = useState<Role>('hero');
   const { characters, templates, nodes } = state;
   const selected = characters.filter(({ id }) => selectedIds.has(id));
   const single = selected.length === 1 ? selected[0] : undefined;
   const ids = selected.map(({ id }) => id);
   const names = characters.map(({ name }) => name);
-  const allLocked = selected.every(({ locked }) => locked);
+  const { add, copy, toggleLock, unplace, remove, allLocked } =
+    useCharacterActions(selected);
 
-  const add = (created: Character[]) => {
-    for (const character of created)
-      act({ type: 'character.create', character });
-    select(created.map(({ id }) => id));
-  };
+  useEffect(() => {
+    if (propertiesRequest > 0) {
+      properties.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [propertiesRequest]);
 
   const handleCreate = () => {
     const character = createCharacter(newRole);
@@ -38,24 +47,6 @@ export function CharacterPanel() {
       ? getNextName(character.name, names)
       : character.name;
     add([{ ...character, name }]);
-  };
-
-  const handleCopy = () => {
-    const usedNames = [...names];
-    add(
-      selected.map((character) => {
-        const copy = copyCharacter(character, usedNames);
-        usedNames.push(copy.name);
-        return copy;
-      }),
-    );
-  };
-
-  const handleDelete = () => {
-    const question = single
-      ? `Удалить персонажа «${single.name}»?`
-      : `Удалить выбранных персонажей (${selected.length})?`;
-    if (confirm(question)) act({ type: 'character.delete', ids });
   };
 
   const handleClick = (event: MouseEvent, id: string) => {
@@ -89,7 +80,10 @@ export function CharacterPanel() {
         {characters.length > 0 && (
           <p className={styles.hint}>Перетащите персонажа на карту.</p>
         )}
-        <ul className={styles.list} aria-label="Персонажи">
+        <ul
+          className={`${styles.list} ${styles.characters}`}
+          aria-label="Персонажи"
+        >
           {characters.map((character) => (
             <li key={character.id}>
               <button
@@ -115,20 +109,12 @@ export function CharacterPanel() {
       </section>
 
       {selected.length > 0 && (
-        <section>
+        <section ref={properties}>
           <h3>{single ? single.name : `Выбрано: ${selected.length}`}</h3>
           <HpControls ids={ids} />
           <div className={styles.buttons}>
-            <button onClick={handleCopy}>Копировать</button>
-            <button
-              onClick={() =>
-                act({
-                  type: 'character.update',
-                  ids,
-                  changes: { locked: !allLocked },
-                })
-              }
-            >
+            <button onClick={copy}>Копировать</button>
+            <button onClick={toggleLock}>
               {allLocked ? 'Открепить' : 'Закрепить'}
             </button>
             {single && (
@@ -141,11 +127,9 @@ export function CharacterPanel() {
               </button>
             )}
             {selected.some(({ place }) => place) && (
-              <button onClick={() => act({ type: 'character.unplace', ids })}>
-                Убрать с карты
-              </button>
+              <button onClick={unplace}>Убрать с карты</button>
             )}
-            <button onClick={handleDelete}>Удалить</button>
+            <button onClick={remove}>Удалить</button>
           </div>
           {single && <CharacterForm key={single.id} character={single} />}
         </section>

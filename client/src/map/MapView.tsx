@@ -1,18 +1,26 @@
 import {
+  useCallback,
   useEffect,
+  useRef,
   useState,
   type DragEvent as ReactDragEvent,
   type KeyboardEvent,
 } from 'react';
 import {
   heightFeet,
+  transformDrawing,
+  type Character,
   type Drawing,
   type SheetMap,
   type TreeNode,
 } from '@dnd/shared';
 import type Konva from 'konva';
-import { Image, Layer, Rect, Shape, Stage } from 'react-konva';
-import { fromTemplate, getStats } from '../characters/character-tools.ts';
+import { Circle, Image, Layer, Rect, Shape, Stage } from 'react-konva';
+import {
+  fromTemplate,
+  getStats,
+  sizes,
+} from '../characters/character-tools.ts';
 import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
 import { useParty } from '../party/party-context.ts';
@@ -26,15 +34,25 @@ import {
 } from './camera.ts';
 import { DrawingShape } from './DrawingShape.tsx';
 import { getGridLines, snapToGrid, type CellSelection } from './grid.ts';
+import { withGroups } from './groups.ts';
 import { MapToolbar } from './MapToolbar.tsx';
 import styles from './MapView.module.css';
 import { Measure } from './Measure.tsx';
-import { getAngle, getDistance, toLinePoints } from './shapes.ts';
+import { measureText } from './measure-text.ts';
+import { ObjectMenu, type MenuTarget } from './ObjectMenu.tsx';
+import {
+  getAngle,
+  getDistance,
+  getDrawingBox,
+  getHandle,
+  getResize,
+  toLinePoints,
+} from './shapes.ts';
 import { getLabelFeet, Token } from './Token.tsx';
 import type { Tool } from './tools.ts';
 import { useImage } from './use-image.ts';
+import { useObjectMoves } from './use-object-moves.ts';
 import { useSize } from './use-size.ts';
-import { useTokenMoves } from './use-token-moves.ts';
 
 type MapViewProps = {
   sheet: TreeNode;
@@ -44,11 +62,13 @@ type MapViewProps = {
 };
 
 type Gesture = {
-  tool: Exclude<Tool, 'pointer'> | 'cells' | 'marquee';
+  tool: Exclude<Tool, 'pointer'> | 'cells';
   points: Point[];
   start: Point;
   end: Point;
 };
+
+type Resizing = { id: string; point: Point; saving: boolean };
 
 type PointerEventHandler = (
   event: Konva.KonvaEventObject<PointerEvent>,
@@ -65,6 +85,15 @@ const arrows: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+
+const handleOffset = Math.SQRT1_2 / 2;
+
+const getNearestSize = (feet: number) =>
+  sizes.reduce(
+    (best, { feet: size }) =>
+      Math.abs(size - feet) < Math.abs(best - feet) ? size : best,
+    5,
+  );
 
 const isSameCamera = (a: Camera, b: Camera | null) =>
   a.x === b?.x && a.y === b.y && a.zoom === b.zoom;
@@ -121,17 +150,20 @@ export function MapView({
   const [tool, setTool] = useState<Tool>('pointer');
   const [color, setColor] = useState('#ffd35c');
   const [gesture, setGesture] = useState<Gesture | null>(null);
-  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(
-    null,
-  );
+  const [resizing, setResizing] = useState<Resizing | null>(null);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const pressedTool = useRef<Tool>('pointer');
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   const { grid, widthFeet } = map;
   const { drawings = [] } = sheet;
   const tokens = state.characters.filter(
     ({ place }) => place?.sheetId === sheet.id,
   );
-  const moves = useTokenMoves(sheet.id, tokens, grid);
-  const selectedDrawing = drawings.find(({ id }) => id === selectedDrawingId);
+  const objects = [...tokens, ...drawings];
+  const moves = useObjectMoves(sheet.id, tokens, drawings, grid);
+  const selectedTokens = tokens.filter(({ id }) => selectedIds.has(id));
+  const selectedDrawings = drawings.filter(({ id }) => selectedIds.has(id));
 
   if (size && followedLive?.area && followedLive.sheetId === sheet.id) {
     const followedCamera = showArea(followedLive.area, size, widthFeet);
@@ -169,21 +201,91 @@ export function MapView({
     return pointer ? toFeet(pointer.x, pointer.y) : null;
   };
 
-  const selectDrawing = (id: string | null) => {
-    setSelectedDrawingId(id);
-    if (id) party.select([]);
+  const selectObject = (id: string, add: boolean) => {
+    const group = withGroups([id], objects);
+    if (!add) return party.select(group);
+    const next = new Set(selectedIds);
+    const remove = next.has(id);
+    for (const member of group) {
+      if (remove) next.delete(member);
+      else next.add(member);
+    }
+    party.select(next);
+  };
+
+  const selectAll = () => party.select(objects.map(({ id }) => id));
+
+  const eraseSelected = () => {
+    const ids = selectedDrawings.map(({ id }) => id);
+    if (ids.length > 0) {
+      act({ type: 'drawing.delete', sheetId: sheet.id, ids });
+    }
   };
 
   const deleteSelected = () => {
-    if (selectedDrawing) {
-      const { id } = selectedDrawing;
-      act({ type: 'drawing.delete', sheetId: sheet.id, id });
-      return setSelectedDrawingId(null);
-    }
-    const ids = tokens
-      .filter(({ id, locked }) => selectedIds.has(id) && !locked)
+    eraseSelected();
+    const ids = selectedTokens
+      .filter(({ locked }) => !locked)
       .map(({ id }) => id);
     if (ids.length > 0) act({ type: 'character.unplace', ids });
+  };
+
+  const setGroup = (groupId: string | null) => {
+    const ids = [...selectedTokens, ...selectedDrawings].map(({ id }) => id);
+    if (ids.length === 0 || (groupId && ids.length === 1)) return;
+    act({ type: 'group.set', sheetId: sheet.id, ids, groupId });
+  };
+
+  const openMenu = (
+    event: Konva.KonvaEventObject<PointerEvent>,
+    id: string | null,
+  ) => {
+    event.evt.preventDefault();
+    event.cancelBubble = true;
+    if (tool !== 'pointer' || selectingCells) return;
+    if (id && !selectedIds.has(id)) selectObject(id, false);
+    setMenu({ x: event.evt.clientX, y: event.evt.clientY, id });
+  };
+
+  const getDrawingResize = (drawing: Drawing, point: Point) =>
+    getResize(
+      drawing,
+      getDrawingBox(drawing, grid.cellFeet, measureText),
+      point,
+      minGesturePixels / pixelsPerFoot,
+    );
+
+  const getTokenSize = (token: Character) => {
+    if (resizing?.id !== token.id) return token.sizeFeet;
+    const center = moves.getPosition(token);
+    return getNearestSize(getDistance(center, resizing.point) * 2);
+  };
+
+  const getShownDrawing = (drawing: Drawing) => {
+    const moved = { ...drawing, ...moves.getPosition(drawing) };
+    return resizing?.id === drawing.id
+      ? transformDrawing(
+          moved,
+          getDrawingResize(moved, resizing.point),
+          grid.cellFeet,
+        )
+      : moved;
+  };
+
+  const finishResize = ({ id, point }: Resizing) => {
+    const settle = () => setResizing(null);
+    setResizing({ id, point, saving: true });
+    const token = tokens.find((item) => item.id === id);
+    const drawing = drawings.find((item) => item.id === id);
+    if (token) {
+      const changes = { sizeFeet: getTokenSize(token) };
+      act({ type: 'character.update', ids: [id], changes }, settle);
+    } else if (drawing) {
+      const changes = [getDrawingResize(drawing, point)];
+      act({ type: 'drawing.transform', sheetId: sheet.id, changes }, settle);
+    } else {
+      settle();
+    }
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -193,12 +295,18 @@ export function MapView({
       event.preventDefault();
       moves.step(...arrow);
     }
+    if (event.ctrlKey || event.metaKey) {
+      if (event.code === 'KeyG') setGroup(event.shiftKey ? null : createId());
+      else if (event.code === 'KeyA') selectAll();
+      else return;
+      return event.preventDefault();
+    }
     if (event.key === 'Delete') deleteSelected();
     if (event.key === 'Escape') {
       setTool('pointer');
       setGesture(null);
+      setResizing(null);
       sendLive({ ruler: null });
-      selectDrawing(null);
       party.select([]);
     }
   };
@@ -213,19 +321,27 @@ export function MapView({
   };
 
   const handleStageDragStart = (event: Konva.KonvaEventObject<DragEvent>) => {
-    if (event.target === event.target.getStage() && gesture) {
+    if (event.target === event.target.getStage() && (gesture || resizing)) {
       event.target.stopDrag();
     }
   };
 
   const handleStageDrag = (event: Konva.KonvaEventObject<DragEvent>) => {
-    if (!camera || gesture || event.target !== event.target.getStage()) return;
+    if (!camera || gesture || resizing) return;
+    if (event.target !== event.target.getStage()) return;
     const { x, y } = event.target.position();
     moveCamera({ ...camera, x, y });
   };
 
+  const getCenter = (object: Character | Drawing): Point => {
+    if ('place' in object) return moves.getPosition(object);
+    const box = getDrawingBox(object, grid.cellFeet, measureText);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+
   const handlePointerDown: PointerEventHandler = (event) => {
     ref.current?.focus({ preventScroll: true });
+    pressedTool.current = tool;
     if (event.evt.button !== 0) return;
     const onEmptySpace = event.target === event.target.getStage();
     const marquee = tool === 'pointer' && event.evt.shiftKey && onEmptySpace;
@@ -243,10 +359,27 @@ export function MapView({
     });
   };
 
+  const handleResizeStart = (
+    event: Konva.KonvaEventObject<PointerEvent>,
+    id: string,
+  ) => {
+    if (event.evt.button !== 0) return;
+    event.cancelBubble = true;
+    const point = getPointer(event);
+    if (!point) return;
+    if (event.evt.target instanceof Element) {
+      event.evt.target.setPointerCapture(event.evt.pointerId);
+    }
+    setResizing({ id, point, saving: false });
+  };
+
   const handlePointerMove: PointerEventHandler = (event) => {
-    if (!gesture) return;
     const end = getPointer(event);
     if (!end) return;
+    if (resizing && !resizing.saving) {
+      return setResizing({ ...resizing, point: end });
+    }
+    if (!gesture) return;
     setGesture({
       ...gesture,
       end,
@@ -269,10 +402,12 @@ export function MapView({
   };
 
   const handlePointerUp = () => {
+    if (resizing && !resizing.saving) return finishResize(resizing);
     if (!gesture) return;
     setGesture(null);
     if (gesture.tool === 'ruler') return sendLive({ ruler: null });
     if (gesture.tool === 'text') return addText(gesture.start);
+    if (gesture.tool === 'marquee') setTool('pointer');
 
     const rect = toRect(gesture, gesture.tool === 'cells');
     const pixels = Math.max(rect.width, rect.height) * pixelsPerFoot;
@@ -286,8 +421,8 @@ export function MapView({
       });
     }
     if (gesture.tool === 'marquee') {
-      const inside = tokens.filter((token) => {
-        const { x, y } = moves.getPosition(token);
+      const inside = objects.filter((object) => {
+        const { x, y } = getCenter(object);
         return (
           x >= rect.x &&
           y >= rect.y &&
@@ -295,16 +430,17 @@ export function MapView({
           y <= rect.y + rect.height
         );
       });
-      setSelectedDrawingId(null);
-      return party.select(inside.map(({ id }) => id));
+      const ids = inside.map(({ id }) => id);
+      return party.select(withGroups(ids, objects));
     }
     const drawing = toDrawing(gesture, color);
     if (drawing) act({ type: 'drawing.add', sheetId: sheet.id, drawing });
   };
 
   const handleStageClick = (event: Konva.KonvaEventObject<Event>) => {
-    if (tool !== 'pointer' || event.target !== event.target.getStage()) return;
-    selectDrawing(null);
+    if (pressedTool.current !== 'pointer') return;
+    if (event.target !== event.target.getStage()) return;
+    if (event.evt instanceof MouseEvent && event.evt.button !== 0) return;
     party.select([]);
   };
 
@@ -382,9 +518,7 @@ export function MapView({
         : null;
     return (
       <>
-        {drawing && (
-          <DrawingShape drawing={drawing} textFeet={grid.cellFeet * 0.6} />
-        )}
+        {drawing && <DrawingShape drawing={drawing} cellFeet={grid.cellFeet} />}
         {gesture.tool !== 'line' && gesture.tool !== 'text' && (
           <Measure
             from={start}
@@ -399,6 +533,41 @@ export function MapView({
   };
 
   const usingPointer = tool === 'pointer' && !selectingCells;
+
+  const renderHandle = () => {
+    const [object, ...others] = [...selectedTokens, ...selectedDrawings];
+    if (!object || others.length > 0 || !usingPointer) return null;
+    if ('locked' in object && object.locked) return null;
+    let position: Point;
+    if ('place' in object) {
+      const { x, y } = moves.getPosition(object);
+      const offset = getTokenSize(object) * handleOffset;
+      position = { x: x + offset, y: y + offset };
+    } else {
+      const drawing = getShownDrawing(object);
+      const box = getDrawingBox(drawing, grid.cellFeet, measureText);
+      position = getHandle(drawing, box);
+    }
+    return (
+      <Circle
+        name="resize-handle"
+        {...position}
+        radius={6 / pixelsPerFoot}
+        fill="#e0a84c"
+        stroke="#14171c"
+        strokeWidth={2 / pixelsPerFoot}
+        hitStrokeWidth={14 / pixelsPerFoot}
+        onPointerDown={(event) => handleResizeStart(event, object.id)}
+        onClick={(event) => {
+          event.cancelBubble = true;
+        }}
+        onTap={(event) => {
+          event.cancelBubble = true;
+        }}
+        onContextMenu={(event) => openMenu(event, object.id)}
+      />
+    );
+  };
 
   const renderStage = () => {
     if (!size || !camera) return null;
@@ -420,6 +589,7 @@ export function MapView({
         onPointerUp={handlePointerUp}
         onClick={handleStageClick}
         onTap={handleStageClick}
+        onContextMenu={(event) => openMenu(event, null)}
       >
         <Layer listening={false}>
           {image && (
@@ -433,26 +603,21 @@ export function MapView({
           {drawings.map((drawing) => (
             <DrawingShape
               key={drawing.id}
-              drawing={drawing}
-              textFeet={grid.cellFeet * 0.6}
-              selected={drawing.id === selectedDrawingId}
+              drawing={getShownDrawing(drawing)}
+              cellFeet={grid.cellFeet}
+              selected={selectedIds.has(drawing.id)}
               draggable={usingPointer}
-              onSelect={() => selectDrawing(drawing.id)}
-              onMove={({ x, y }) =>
-                act({
-                  type: 'drawing.move',
-                  sheetId: sheet.id,
-                  id: drawing.id,
-                  x,
-                  y,
-                })
-              }
+              onSelect={(add) => selectObject(drawing.id, add)}
+              onMenu={(event) => openMenu(event, drawing.id)}
+              onDragStart={() => moves.startDrag(drawing.id)}
+              onDragMove={(event) => moves.drag(drawing.id, event)}
+              onDragEnd={(event) => moves.endDrag(drawing.id, event)}
             />
           ))}
           {tokens.map((token) => (
             <Token
               key={token.id}
-              character={token}
+              character={{ ...token, sizeFeet: getTokenSize(token) }}
               position={moves.getPosition(token)}
               selected={selectedIds.has(token.id)}
               current={state.combat?.currentId === token.id}
@@ -462,19 +627,15 @@ export function MapView({
                   : ''
               }
               draggable={usingPointer && !token.locked}
-              onSelect={(add) => {
-                setSelectedDrawingId(null);
-                if (add) party.toggleSelected(token.id);
-                else party.select([token.id]);
-              }}
-              onDragStart={() => {
-                setSelectedDrawingId(null);
-                moves.startDrag(token.id);
-              }}
+              onSelect={(add) => selectObject(token.id, add)}
+              onOpen={() => party.showProperties(token.id)}
+              onMenu={(event) => openMenu(event, token.id)}
+              onDragStart={() => moves.startDrag(token.id)}
               onDragMove={(event) => moves.drag(token.id, event)}
-              onDragEnd={(event) => moves.endDrag(token, event)}
+              onDragEnd={(event) => moves.endDrag(token.id, event)}
             />
           ))}
+          {renderHandle()}
         </Layer>
         <Layer listening={false}>
           {users.map(({ id, name }) => {
@@ -521,17 +682,30 @@ export function MapView({
       <MapToolbar
         tool={tool}
         color={color}
-        canDelete={selectedDrawing !== undefined}
+        canDelete={selectedDrawings.length > 0}
         hasDrawings={drawings.length > 0}
         onToolChange={setTool}
         onColorChange={setColor}
-        onDelete={deleteSelected}
+        onDelete={eraseSelected}
         onClear={() => {
           if (confirm('Стереть все рисунки и надписи на листе?')) {
             act({ type: 'drawing.clear', sheetId: sheet.id });
           }
         }}
       />
+      {menu && (
+        <ObjectMenu
+          target={menu}
+          tokens={selectedTokens}
+          drawings={selectedDrawings}
+          onGroup={() => setGroup(createId())}
+          onUngroup={() => setGroup(null)}
+          onErase={eraseSelected}
+          onSelectAll={selectAll}
+          onFit={() => moveCamera(null)}
+          onClose={closeMenu}
+        />
+      )}
       <button className={styles.fit} onClick={() => moveCamera(null)}>
         Показать всю карту
       </button>

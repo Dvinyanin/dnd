@@ -1,5 +1,6 @@
 import { createContext, use } from 'react';
 import type { ConnectedUser, Live, PartyState } from '@dnd/shared';
+import type { Panel } from './PartyHeader.tsx';
 import type { SendAction, SendLive } from './party-connection.ts';
 
 export type PartyContextValue = {
@@ -14,6 +15,9 @@ export type PartyContextValue = {
   sendLive: SendLive;
   select: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
+  openPanel: (panel: Panel) => void;
+  propertiesRequest: number;
+  showProperties: (id: string) => void;
   stopFollowing: () => void;
 };
 

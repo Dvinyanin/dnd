@@ -6,6 +6,8 @@ import { useImage } from './use-image.ts';
 
 type DragHandler = (event: Konva.KonvaEventObject<DragEvent>) => void;
 
+export type MenuHandler = (event: Konva.KonvaEventObject<PointerEvent>) => void;
+
 type TokenProps = {
   character: Character;
   position: Point;
@@ -14,6 +16,8 @@ type TokenProps = {
   stats: string;
   draggable: boolean;
   onSelect: (add: boolean) => void;
+  onOpen: () => void;
+  onMenu: MenuHandler;
   onDragStart: DragHandler;
   onDragMove: DragHandler;
   onDragEnd: DragHandler;
@@ -48,6 +52,8 @@ export function Token({
   stats,
   draggable,
   onSelect,
+  onOpen,
+  onMenu,
   onDragStart,
   onDragMove,
   onDragEnd,
@@ -58,6 +64,7 @@ export function Token({
 
   const handleClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
     event.cancelBubble = true;
+    if (event.evt.button !== 0) return;
     const { ctrlKey, metaKey, shiftKey } = event.evt;
     onSelect(ctrlKey || metaKey || shiftKey);
   };
@@ -71,6 +78,9 @@ export function Token({
       opacity={hp === 0 ? 0.6 : 1}
       draggable={draggable}
       onClick={handleClick}
+      onDblClick={onOpen}
+      onDblTap={onOpen}
+      onContextMenu={onMenu}
       onTap={(event) => {
         event.cancelBubble = true;
         onSelect(false);

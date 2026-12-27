@@ -5,7 +5,11 @@ import {
   nameSchema,
   templateSchema,
 } from './character.ts';
-import { drawingSchema } from './drawing.ts';
+import {
+  drawingSchema,
+  drawingTransformSchema,
+  maxDrawings,
+} from './drawing.ts';
 import { coordinateSchema, idSchema, idsSchema } from './ids.ts';
 import { diceSchema } from './log.ts';
 import { gridSchema, mapImageSchema, widthFeetSchema } from './map.ts';
@@ -39,14 +43,21 @@ export const actionSchema = z.discriminatedUnion('type', [
   action('map.remove', { id: idSchema }),
 
   action('drawing.add', { sheetId: idSchema, drawing: drawingSchema }),
-  action('drawing.move', {
+  action('drawing.transform', {
     sheetId: idSchema,
-    id: idSchema,
-    x: coordinateSchema,
-    y: coordinateSchema,
+    changes: z.array(drawingTransformSchema).min(1).max(maxDrawings),
   }),
-  action('drawing.delete', { sheetId: idSchema, id: idSchema }),
+  action('drawing.delete', {
+    sheetId: idSchema,
+    ids: z.array(idSchema).min(1).max(maxDrawings),
+  }),
   action('drawing.clear', { sheetId: idSchema }),
+
+  action('group.set', {
+    sheetId: idSchema,
+    ids: z.array(idSchema).min(1).max(500),
+    groupId: idSchema.nullable(),
+  }),
 
   action('character.create', { character: characterSchema }),
   action('character.update', {

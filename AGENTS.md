@@ -76,6 +76,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - On upload the user sets the image width in feet; the height follows from the proportions.
 - Grid settings per sheet: cell size in feet (5 by default), line thickness, color, opacity, offset.
 - For an image with a grid already drawn on it, the user outlines a square of one or more cells, and the scale and offset are calculated from it.
+- Tokens and drawings on a sheet are selected, moved and grouped together (`client/src/map/use-object-moves.ts`, `groups.ts`): `selectedIds` holds the ids of both, `groupId` marks the members of a group. Token sizes are limited to the standard D&D ones, drawings scale freely.
 - Token positions are the center of the token. Tokens snap to the grid; holding Alt inverts the sheet's snapping setting.
 - The ruler measures a straight line, not the number of cells.
 

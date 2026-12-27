@@ -1,29 +1,40 @@
-import type { Drawing } from '@dnd/shared';
+import { getTextFeet, type Drawing } from '@dnd/shared';
 import type Konva from 'konva';
 import { Circle, Group, Line, Text } from 'react-konva';
 import type { Point } from './camera.ts';
 import { getConePoints } from './shapes.ts';
+import type { MenuHandler } from './Token.tsx';
+
+type DragHandler = (event: Konva.KonvaEventObject<DragEvent>) => void;
 
 type DrawingShapeProps = {
   drawing: Drawing;
-  textFeet: number;
+  cellFeet: number;
+  position?: Point;
   selected?: boolean;
   draggable?: boolean;
-  onSelect?: () => void;
-  onMove?: (position: Point) => void;
+  onSelect?: (add: boolean) => void;
+  onMenu?: MenuHandler;
+  onDragStart?: DragHandler;
+  onDragMove?: DragHandler;
+  onDragEnd?: DragHandler;
 };
 
 const textDesignSize = 32;
 
 export function DrawingShape({
   drawing,
-  textFeet,
+  cellFeet,
+  position = drawing,
   selected = false,
   draggable = false,
   onSelect,
-  onMove,
+  onMenu,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
 }: DrawingShapeProps) {
-  const { color, x, y } = drawing;
+  const { color } = drawing;
   const stroke = {
     stroke: selected ? '#ffffff' : color,
     strokeWidth: selected ? 4 : 3,
@@ -31,9 +42,11 @@ export function DrawingShape({
     hitStrokeWidth: 14,
   };
 
-  const handleSelect = (event: Konva.KonvaEventObject<Event>) => {
+  const handleClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
     event.cancelBubble = true;
-    onSelect?.();
+    if (event.evt.button !== 0) return;
+    const { ctrlKey, metaKey, shiftKey } = event.evt;
+    onSelect?.(ctrlKey || metaKey || shiftKey);
   };
 
   const renderShape = () => {
@@ -60,12 +73,13 @@ export function DrawingShape({
             {...stroke}
           />
         );
-      case 'text':
+      case 'text': {
+        const scale = getTextFeet(drawing, cellFeet) / textDesignSize;
         return (
           <Text
             text={drawing.text}
-            scaleX={textFeet / textDesignSize}
-            scaleY={textFeet / textDesignSize}
+            scaleX={scale}
+            scaleY={scale}
             fontFamily="system-ui, sans-serif"
             fontStyle="bold"
             fontSize={textDesignSize}
@@ -75,18 +89,24 @@ export function DrawingShape({
             fillAfterStrokeEnabled
           />
         );
+      }
     }
   };
 
   return (
     <Group
-      x={x}
-      y={y}
+      x={position.x}
+      y={position.y}
       draggable={draggable}
-      onClick={handleSelect}
-      onTap={handleSelect}
-      onDragStart={() => onSelect?.()}
-      onDragEnd={(event) => onMove?.(event.target.position())}
+      onClick={handleClick}
+      onTap={(event) => {
+        event.cancelBubble = true;
+        onSelect?.(false);
+      }}
+      onContextMenu={onMenu}
+      onDragStart={onDragStart}
+      onDragMove={onDragMove}
+      onDragEnd={onDragEnd}
     >
       {renderShape()}
     </Group>
