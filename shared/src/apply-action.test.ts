@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import type { Action } from './actions.ts';
-import { applyAction, maxNodes } from './apply-action.ts';
-import type { PartyState, TreeNode } from './party.ts';
+import type { PartyAction } from './actions.ts';
+import { applyAction as apply, maxNodes } from './apply-action.ts';
+import { createPartyState, type PartyState, type TreeNode } from './party.ts';
 
 const directory = (id: string, parentId: string | null = null): TreeNode => ({
   id,
@@ -18,7 +18,7 @@ const sheet = (id: string, parentId: string | null = null): TreeNode => ({
 });
 
 const state: PartyState = {
-  name: 'Party',
+  ...createPartyState('Party'),
   nodes: [
     directory('castle'),
     directory('cellar', 'castle'),
@@ -33,7 +33,10 @@ const childrenOf = (result: PartyState, parentId: string | null) =>
     .filter((node) => node.parentId === parentId)
     .map((node) => node.id);
 
-const run = (action: Action) => applyAction(state, action);
+const applyAction = (target: PartyState, action: PartyAction) =>
+  apply(target, action, { author: 'Ann', time: 1000 });
+
+const run = (action: PartyAction) => applyAction(state, action);
 
 describe('create', () => {
   test('adds a node to the end of its directory', () => {
@@ -53,7 +56,7 @@ describe('create', () => {
     const nodes = Array.from({ length: maxNodes }, (_, i) => sheet(`s${i}`));
     expect(() =>
       applyAction(
-        { name: 'Full', nodes },
+        { ...state, nodes },
         { type: 'node.create', ...sheet('new') },
       ),
     ).toThrow('limit');

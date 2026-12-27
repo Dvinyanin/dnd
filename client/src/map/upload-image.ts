@@ -6,6 +6,14 @@ export type UploadError =
 export type UploadResult =
   { ok: true; image: MapImage } | { ok: false; error: UploadError };
 
+export const uploadErrorTexts: Record<UploadError, string> = {
+  'too-large': 'Картинка больше 20 МБ. Уменьшите её или сохраните в WebP.',
+  unsupported: 'Не получилось открыть файл. Подходят PNG, JPEG и WebP.',
+  'storage-full': 'На сервере закончилось место для картинок.',
+  'too-often': 'Слишком много загрузок подряд. Попробуйте позже.',
+  failed: 'Не удалось загрузить картинку. Проверьте связь и попробуйте снова.',
+};
+
 export const imageTypes = ['image/png', 'image/jpeg', 'image/webp'];
 
 const errorsByStatus: Partial<Record<number, UploadError>> = {

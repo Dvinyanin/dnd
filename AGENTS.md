@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: a party by link, joining by name, the tree of directories and sheets, live synchronization, storage, a map image with a grid on a sheet. There are no tokens yet: the "Design" section describes the target.
+Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, combat, dice with a shared log, ruler, shapes and labels, follow mode. The "Design" section also describes what is not built yet: player roles and MCP.
 
 ## Commands
 
@@ -41,8 +41,11 @@ One repository with three TypeScript packages (npm workspaces).
 How the packages fit together:
 
 - A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
+- Random results come only from the server: `rollAction` in `shared/src/actions.ts` turns a client action (a dice roll, initiative) into a `PartyAction` with the results before it is applied and broadcast. `applyAction` must stay deterministic: the author and time come in its context.
+- What isn't saved (open sheet, visible area, who follows whom, a token being dragged, the ruler) is the user's `Live` state (`shared/src/live.ts`), sent in the `live` event without a revision. "Show to everyone" is the `show` event.
+- A new field in the party state needs a default in `restorePartyState` (`shared/src/party.ts`), because saved parties don't have it.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
-- Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. Images that no sheet uses are deleted when the server starts, after a day.
+- Map images are files in `DATA_DIR/images`, listed in the `images` table (`server/src/image-store.ts`). Uploads are limited per file, per party and for the whole server, because the disk is shared with the VPN. Images that no sheet, character or template uses are deleted when the server starts, after a day.
 - The map camera (`client/src/map/camera.ts`) stores zoom as the image width in screen pixels, so changing the width in feet moves the grid but not the picture. Everything drawn on the map uses feet.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
@@ -65,6 +68,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - A party has a tree of directories and sheets. A directory can hold directories and sheets at any depth; a sheet is always a leaf.
 - A sheet is one location or one room, with its own map image, grid and tokens.
 - A character belongs to the party, and a token places it on a sheet. Moving to another sheet keeps hit points and conditions.
+- A character stands on one sheet at a time (`place`). Removing the token from the map keeps the character; the library holds templates, and each use of one creates a new numbered character.
 
 ### Scale and grid
 
@@ -72,6 +76,8 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - On upload the user sets the image width in feet; the height follows from the proportions.
 - Grid settings per sheet: cell size in feet (5 by default), line thickness, color, opacity, offset.
 - For an image with a grid already drawn on it, the user outlines a square of one or more cells, and the scale and offset are calculated from it.
+- Token positions are the center of the token. Tokens snap to the grid; holding Alt inverts the sheet's snapping setting.
+- The ruler measures a straight line, not the number of cells.
 
 ### Synchronization
 
@@ -103,11 +109,8 @@ The server exposes an MCP endpoint, so that an agent can create opponents, run c
 
 ## Order of work
 
-1. Party by link, the sheet tree, map image and grid in feet, tokens, synchronization, follow mode.
-2. Combat.
-3. Dice with a shared log, ruler and area shapes.
-4. Character sheets.
-5. Player roles and permissions.
-6. MCP and maps built by an agent.
+1. Character sheets.
+2. Player roles and permissions.
+3. MCP and maps built by an agent.
 
 Postponed: undo, fog of war (a sheet per room partly replaces it) and a built-in map editor.

@@ -1,46 +1,39 @@
-import type { Action } from './actions.ts';
+import { ActionError } from './action-error.ts';
+import type { PartyAction } from './actions.ts';
+import { changeHp, type Character } from './character.ts';
+import { changeTurn, removeParticipants, type Combat } from './combat.ts';
+import { maxDrawings, type Drawing } from './drawing.ts';
+import { maxLogEntries, type LogEvent } from './log.ts';
 import { defaultGrid, defaultWidthFeet, type SheetMap } from './map.ts';
 import { isInside, type PartyState, type TreeNode } from './party.ts';
 
 export const maxNodes = 2000;
 
-export type ActionErrorCode = 'invalid' | 'not-found' | 'limit';
+export type ActionContext = {
+  author: string;
+  time: number;
+};
 
-export class ActionError extends Error {
-  readonly code: ActionErrorCode;
-
-  constructor(code: ActionErrorCode) {
-    super(code);
-    this.code = code;
-  }
+function find<T extends { id: string }>(items: T[], id: string): T {
+  const item = items.find((candidate) => candidate.id === id);
+  if (!item) throw new ActionError('not-found');
+  return item;
 }
 
-function findNode(nodes: TreeNode[], id: string): TreeNode {
-  const node = nodes.find((item) => item.id === id);
-  if (!node) throw new ActionError('not-found');
-  return node;
+function findSheet(state: PartyState, id: string): TreeNode {
+  const sheet = find(state.nodes, id);
+  if (sheet.kind !== 'sheet') throw new ActionError('invalid');
+  return sheet;
+}
+
+function checkNewId(items: { id: string }[], id: string) {
+  if (items.some((item) => item.id === id)) throw new ActionError('invalid');
 }
 
 function checkParent(nodes: TreeNode[], parentId: string | null) {
-  if (parentId !== null && findNode(nodes, parentId).kind !== 'directory') {
+  if (parentId !== null && find(nodes, parentId).kind !== 'directory') {
     throw new ActionError('invalid');
   }
-}
-
-function updateMap(
-  state: PartyState,
-  id: string,
-  change: (map: SheetMap | undefined) => SheetMap | undefined,
-): PartyState {
-  const sheet = findNode(state.nodes, id);
-  if (sheet.kind !== 'sheet') throw new ActionError('invalid');
-  const { map, ...rest } = sheet;
-  const nextMap = change(map);
-  const nextSheet = nextMap ? { ...rest, map: nextMap } : rest;
-  return {
-    ...state,
-    nodes: state.nodes.map((node) => (node.id === id ? nextSheet : node)),
-  };
 }
 
 function insertBefore(
@@ -56,8 +49,77 @@ function insertBefore(
   return nodes.toSpliced(index, 0, node);
 }
 
-export function applyAction(state: PartyState, action: Action): PartyState {
-  const { nodes } = state;
+function replaceNode(state: PartyState, node: TreeNode): PartyState {
+  return {
+    ...state,
+    nodes: state.nodes.map((item) => (item.id === node.id ? node : item)),
+  };
+}
+
+function updateMap(
+  state: PartyState,
+  id: string,
+  change: (map: SheetMap | undefined) => SheetMap | undefined,
+): PartyState {
+  const { map, ...rest } = findSheet(state, id);
+  const nextMap = change(map);
+  return replaceNode(state, nextMap ? { ...rest, map: nextMap } : rest);
+}
+
+function updateDrawings(
+  state: PartyState,
+  sheetId: string,
+  change: (drawings: Drawing[]) => Drawing[],
+): PartyState {
+  const { drawings = [], ...rest } = findSheet(state, sheetId);
+  return replaceNode(state, { ...rest, drawings: change(drawings) });
+}
+
+function updateCharacters(
+  state: PartyState,
+  ids: string[],
+  change: (character: Character) => Character,
+): PartyState {
+  const existing = new Set(state.characters.map(({ id }) => id));
+  if (!ids.every((id) => existing.has(id))) throw new ActionError('not-found');
+  const changed = new Set(ids);
+  return {
+    ...state,
+    characters: state.characters.map((character) =>
+      changed.has(character.id) ? change(character) : character,
+    ),
+  };
+}
+
+function updateCombat(
+  state: PartyState,
+  change: (combat: Combat) => Combat | null,
+): PartyState {
+  if (!state.combat) throw new ActionError('not-found');
+  return { ...state, combat: change(state.combat) };
+}
+
+function addToLog(
+  state: PartyState,
+  events: LogEvent[],
+  context: ActionContext,
+): PartyState {
+  const lastId = state.log.at(-1)?.id ?? 0;
+  const entries = events.map((event, index) => ({
+    ...event,
+    id: lastId + index + 1,
+    time: context.time,
+    author: context.author,
+  }));
+  return { ...state, log: [...state.log, ...entries].slice(-maxLogEntries) };
+}
+
+export function applyAction(
+  state: PartyState,
+  action: PartyAction,
+  context: ActionContext,
+): PartyState {
+  const { nodes, characters, templates } = state;
 
   switch (action.type) {
     case 'party.rename':
@@ -66,25 +128,20 @@ export function applyAction(state: PartyState, action: Action): PartyState {
     case 'node.create': {
       const { id, parentId, kind, name } = action;
       if (nodes.length >= maxNodes) throw new ActionError('limit');
-      if (nodes.some((node) => node.id === id)) {
-        throw new ActionError('invalid');
-      }
+      checkNewId(nodes, id);
       checkParent(nodes, parentId);
       return { ...state, nodes: [...nodes, { id, parentId, kind, name }] };
     }
 
     case 'node.rename':
-      findNode(nodes, action.id);
-      return {
-        ...state,
-        nodes: nodes.map((node) =>
-          node.id === action.id ? { ...node, name: action.name } : node,
-        ),
-      };
+      return replaceNode(state, {
+        ...find(nodes, action.id),
+        name: action.name,
+      });
 
     case 'node.move': {
       const { id, parentId, beforeId } = action;
-      const node = findNode(nodes, id);
+      const node = find(nodes, id);
       checkParent(nodes, parentId);
       if (isInside(nodes, parentId, id)) throw new ActionError('invalid');
       return {
@@ -97,12 +154,23 @@ export function applyAction(state: PartyState, action: Action): PartyState {
       };
     }
 
-    case 'node.delete':
-      findNode(nodes, action.id);
+    case 'node.delete': {
+      find(nodes, action.id);
+      const deleted = new Set(
+        nodes
+          .filter((node) => isInside(nodes, node.id, action.id))
+          .map((node) => node.id),
+      );
       return {
         ...state,
-        nodes: nodes.filter((node) => !isInside(nodes, node.id, action.id)),
+        nodes: nodes.filter((node) => !deleted.has(node.id)),
+        characters: characters.map((character) =>
+          character.place && deleted.has(character.place.sheetId)
+            ? { ...character, place: null }
+            : character,
+        ),
       };
+    }
 
     case 'map.setImage':
       return updateMap(state, action.id, (map) => ({
@@ -124,5 +192,153 @@ export function applyAction(state: PartyState, action: Action): PartyState {
 
     case 'map.remove':
       return updateMap(state, action.id, () => undefined);
+
+    case 'drawing.add':
+      return updateDrawings(state, action.sheetId, (drawings) => {
+        if (drawings.length >= maxDrawings) throw new ActionError('limit');
+        checkNewId(drawings, action.drawing.id);
+        return [...drawings, action.drawing];
+      });
+
+    case 'drawing.move':
+      return updateDrawings(state, action.sheetId, (drawings) => {
+        const moved = {
+          ...find(drawings, action.id),
+          x: action.x,
+          y: action.y,
+        };
+        return drawings.map((item) => (item.id === moved.id ? moved : item));
+      });
+
+    case 'drawing.delete':
+      return updateDrawings(state, action.sheetId, (drawings) => {
+        find(drawings, action.id);
+        return drawings.filter((item) => item.id !== action.id);
+      });
+
+    case 'drawing.clear':
+      return updateDrawings(state, action.sheetId, () => []);
+
+    case 'character.create': {
+      const { character } = action;
+      checkNewId(characters, character.id);
+      if (character.place) findSheet(state, character.place.sheetId);
+      return { ...state, characters: [...characters, character] };
+    }
+
+    case 'character.update':
+      return updateCharacters(state, action.ids, (character) => {
+        const next = { ...character, ...action.changes };
+        return { ...next, hp: Math.min(next.hp, next.maxHp) };
+      });
+
+    case 'character.place': {
+      const { sheetId } = action;
+      findSheet(state, sheetId);
+      const places = new Map(action.places.map((place) => [place.id, place]));
+      return updateCharacters(state, [...places.keys()], (character) => {
+        const place = places.get(character.id);
+        if (!place) return character;
+        return { ...character, place: { sheetId, x: place.x, y: place.y } };
+      });
+    }
+
+    case 'character.unplace':
+      return updateCharacters(state, action.ids, (character) => ({
+        ...character,
+        place: null,
+      }));
+
+    case 'character.damage': {
+      const next = updateCharacters(state, action.ids, (character) =>
+        changeHp(character, action.amount),
+      );
+      const changed = new Set(action.ids);
+      const events = next.characters
+        .filter((character) => changed.has(character.id))
+        .map(({ name, hp, tempHp }): LogEvent => ({
+          kind: 'hp',
+          characterName: name,
+          amount: action.amount,
+          hp,
+          tempHp,
+        }));
+      return addToLog(next, events, context);
+    }
+
+    case 'character.delete': {
+      const deleted = new Set(action.ids);
+      const { combat } = updateCharacters(state, action.ids, (item) => item);
+      return {
+        ...state,
+        characters: characters.filter(({ id }) => !deleted.has(id)),
+        combat: combat && removeParticipants(combat, characters, deleted),
+      };
+    }
+
+    case 'template.create':
+      checkNewId(templates, action.template.id);
+      return { ...state, templates: [...templates, action.template] };
+
+    case 'template.delete':
+      find(templates, action.id);
+      return {
+        ...state,
+        templates: templates.filter(({ id }) => id !== action.id),
+      };
+
+    case 'combat.start': {
+      if (state.combat) throw new ActionError('invalid');
+      const participantIds = [...new Set(action.ids)];
+      const next = updateCharacters(state, participantIds, (character) => ({
+        ...character,
+        initiative: null,
+      }));
+      return { ...next, combat: { round: 0, currentId: null, participantIds } };
+    }
+
+    case 'combat.turn':
+      return updateCombat(state, (combat) =>
+        changeTurn(combat, characters, action.step),
+      );
+
+    case 'combat.add': {
+      const joined = action.ids.filter(
+        (id) => !state.combat?.participantIds.includes(id),
+      );
+      const next = updateCharacters(state, joined, (character) => ({
+        ...character,
+        initiative: null,
+      }));
+      return updateCombat(next, (combat) => ({
+        ...combat,
+        participantIds: [...new Set([...combat.participantIds, ...joined])],
+      }));
+    }
+
+    case 'combat.remove':
+      return updateCombat(state, (combat) =>
+        removeParticipants(combat, characters, new Set(action.ids)),
+      );
+
+    case 'combat.end':
+      return updateCombat(state, () => null);
+
+    case 'combat.initiativeRolled': {
+      const results = new Map(action.rolls.map((roll) => [roll.id, roll]));
+      const events: LogEvent[] = [];
+      const next = updateCharacters(state, [...results.keys()], (character) => {
+        const result = results.get(character.id)?.result ?? 0;
+        const { name, initiativeBonus: bonus } = character;
+        events.push({ kind: 'initiative', characterName: name, result, bonus });
+        return { ...character, initiative: result + bonus };
+      });
+      return addToLog(next, events, context);
+    }
+
+    case 'dice.rolled': {
+      const { dice, results } = action;
+      return addToLog(state, [{ kind: 'roll', dice, results }], context);
+    }
   }
 }

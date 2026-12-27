@@ -1,13 +1,16 @@
 import {
   applyAction,
+  emptyLive,
   type Action,
   type ActionResult,
   type ClientToServerEvents,
   type ConnectedUser,
+  type Live,
   type Party,
   type ServerToClientEvents,
 } from '@dnd/shared';
 import { io, type Socket } from 'socket.io-client';
+import { createId } from '../create-id.ts';
 
 export type ActionError =
   Extract<ActionResult, { ok: false }>['error'] | 'offline';
@@ -16,44 +19,67 @@ export type PartyView = {
   status: 'connecting' | 'online' | 'not-found';
   party: Party | null;
   users: ConnectedUser[];
-  selfId: string | null;
+  lives: Record<string, Live>;
   error: ActionError | null;
 };
 
 export type SendAction = (action: Action, onSettled?: () => void) => boolean;
 
+export type SendLive = (changes: Partial<Live>) => void;
+
+export const selfId = createId();
+
 export const initialView: PartyView = {
   status: 'connecting',
   party: null,
   users: [],
-  selfId: null,
+  lives: {},
   error: null,
 };
+
+const liveInterval = 50;
+
+async function reloadIfOutdated() {
+  const script = document.querySelector<HTMLScriptElement>(
+    'script[type="module"][src]',
+  );
+  if (!script) return;
+  try {
+    const page = await (await fetch('/', { cache: 'no-store' })).text();
+    if (!page.includes(new URL(script.src).pathname)) location.reload();
+  } catch {
+    return;
+  }
+}
 
 export function openParty(
   partyId: string,
   userName: string,
   onChange: (view: PartyView) => void,
+  onShow: (sheetId: string) => void,
 ) {
   const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
     forceNew: true,
   });
   let view = initialView;
+  let live = emptyLive;
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
   const update = (changes: Partial<PartyView>) => {
     view = { ...view, ...changes };
     onChange(view);
   };
 
+  const flushLive = () => {
+    liveTimer = undefined;
+    if (view.status === 'online') socket.emit('live', live);
+  };
+
   const join = () => {
-    socket.emit('join', partyId, userName, (result) => {
+    socket.emit('join', partyId, { id: selfId, name: userName }, (result) => {
       if (result.ok) {
-        update({
-          status: 'online',
-          party: result.party,
-          selfId: socket.id ?? null,
-          error: null,
-        });
+        update({ status: 'online', party: result.party, error: null });
+        flushLive();
       } else {
         update({ status: 'not-found' });
         socket.disconnect();
@@ -61,19 +87,40 @@ export function openParty(
     });
   };
 
-  socket.on('connect', join);
-
-  socket.on('disconnect', () => {
-    if (view.status === 'online') update({ status: 'connecting', users: [] });
+  socket.on('connect', () => {
+    if (view.party) void reloadIfOutdated();
+    join();
   });
 
-  socket.on('users', (users) => update({ users }));
+  socket.on('disconnect', () => {
+    if (view.status === 'online') {
+      update({ status: 'connecting', users: [], lives: {} });
+    }
+  });
 
-  socket.on('action', (rev, action) => {
+  socket.on('users', (users) => {
+    const online = new Set(users.map((user) => user.id));
+    const lives = Object.fromEntries(
+      Object.entries(view.lives).filter(([id]) => online.has(id)),
+    );
+    update({ users, lives });
+  });
+
+  socket.on('live', (userId, userLive) => {
+    update({ lives: { ...view.lives, [userId]: userLive } });
+  });
+
+  socket.on('show', onShow);
+
+  socket.on('action', (rev, action, author, time) => {
     const { party } = view;
     if (!party || rev <= party.rev) return;
     if (rev !== party.rev + 1) return join();
-    update({ party: { rev, state: applyAction(party.state, action) } });
+    const state = applyAction(party.state, action, {
+      author: author.name,
+      time,
+    });
+    update({ party: { rev, state } });
   });
 
   const act: SendAction = (action, onSettled) => {
@@ -89,12 +136,22 @@ export function openParty(
     return true;
   };
 
+  const sendLive: SendLive = (changes) => {
+    live = { ...live, ...changes };
+    liveTimer ??= setTimeout(flushLive, liveInterval);
+  };
+
   return {
     act,
+    sendLive,
+    show(sheetId: string) {
+      if (view.status === 'online') socket.emit('show', sheetId);
+    },
     dismissError() {
       update({ error: null });
     },
     close() {
+      clearTimeout(liveTimer);
       socket.removeAllListeners();
       socket.disconnect();
     },

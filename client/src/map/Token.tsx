@@ -1,0 +1,162 @@
+import type { Character } from '@dnd/shared';
+import type Konva from 'konva';
+import { Circle, Group, Image, Line, Rect, Text } from 'react-konva';
+import type { Point } from './camera.ts';
+import { useImage } from './use-image.ts';
+
+type DragHandler = (event: Konva.KonvaEventObject<DragEvent>) => void;
+
+type TokenProps = {
+  character: Character;
+  position: Point;
+  selected: boolean;
+  current: boolean;
+  draggable: boolean;
+  onSelect: (add: boolean) => void;
+  onDragStart: DragHandler;
+  onDragMove: DragHandler;
+  onDragEnd: DragHandler;
+};
+
+const designSize = 64;
+
+function Portrait({ id }: { id: string }) {
+  const { image } = useImage(`/api/images/${id}`);
+  if (!image) return null;
+  return (
+    <Group
+      listening={false}
+      clipFunc={(context) => context.arc(0, 0, 26.5, 0, Math.PI * 2)}
+    >
+      <Image image={image} x={-27} y={-27} width={54} height={54} />
+    </Group>
+  );
+}
+
+export function Token({
+  character,
+  position,
+  selected,
+  current,
+  draggable,
+  onSelect,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+}: TokenProps) {
+  const { name, color, hp, maxHp, conditions, portraitId } = character;
+  const scale = character.sizeFeet / designSize;
+
+  const handleClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
+    event.cancelBubble = true;
+    const { ctrlKey, metaKey, shiftKey } = event.evt;
+    onSelect(ctrlKey || metaKey || shiftKey);
+  };
+
+  return (
+    <Group
+      x={position.x}
+      y={position.y}
+      scaleX={scale}
+      scaleY={scale}
+      opacity={hp === 0 ? 0.6 : 1}
+      draggable={draggable}
+      onClick={handleClick}
+      onTap={(event) => {
+        event.cancelBubble = true;
+        onSelect(false);
+      }}
+      onDragStart={onDragStart}
+      onDragMove={onDragMove}
+      onDragEnd={onDragEnd}
+    >
+      {current && (
+        <Circle
+          radius={34}
+          stroke="#ffd35c"
+          strokeWidth={4}
+          shadowColor="#ffd35c"
+          shadowBlur={12}
+          listening={false}
+        />
+      )}
+      <Circle radius={28} fill="#1c2128" stroke={color} strokeWidth={3} />
+      {portraitId ? (
+        <Portrait key={portraitId} id={portraitId} />
+      ) : (
+        <Text
+          listening={false}
+          text={name.slice(0, 1).toUpperCase()}
+          x={-28}
+          y={-28}
+          width={56}
+          height={58}
+          align="center"
+          verticalAlign="middle"
+          fontFamily="system-ui, sans-serif"
+          fontStyle="bold"
+          fontSize={28}
+          fill={color}
+        />
+      )}
+      {selected && (
+        <Circle
+          radius={31}
+          stroke="#ffffff"
+          strokeWidth={2}
+          dash={[6, 4]}
+          listening={false}
+        />
+      )}
+      {hp === 0 && (
+        <Group listening={false}>
+          <Line points={[-18, -18, 18, 18]} stroke="#e36467" strokeWidth={5} />
+          <Line points={[18, -18, -18, 18]} stroke="#e36467" strokeWidth={5} />
+        </Group>
+      )}
+      <Group listening={false}>
+        <Rect x={-28} y={26} width={56} height={6} fill="#542e39" />
+        <Rect
+          x={-28}
+          y={26}
+          width={(56 * hp) / maxHp}
+          height={6}
+          fill="#59e1ac"
+        />
+        <Text
+          text={name}
+          x={-60}
+          y={34}
+          width={120}
+          align="center"
+          wrap="none"
+          ellipsis
+          fontFamily="system-ui, sans-serif"
+          fontSize={13}
+          fill="#ffffff"
+          stroke="#14171c"
+          strokeWidth={3}
+          fillAfterStrokeEnabled
+        />
+        {conditions.length > 0 && (
+          <>
+            <Circle x={21} y={-21} radius={9} fill="#e0a84c" />
+            <Text
+              text={String(conditions.length)}
+              x={12}
+              y={-30}
+              width={18}
+              height={19}
+              align="center"
+              verticalAlign="middle"
+              fontFamily="system-ui, sans-serif"
+              fontStyle="bold"
+              fontSize={12}
+              fill="#14171c"
+            />
+          </>
+        )}
+      </Group>
+    </Group>
+  );
+}

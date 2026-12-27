@@ -18,6 +18,7 @@ export const widthFeetSchema = between(widthFeetLimits);
 
 export const gridSchema = z.strictObject({
   visible: z.boolean(),
+  snap: z.boolean(),
   cellFeet: between(gridLimits.cellFeet),
   thickness: between(gridLimits.thickness),
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
@@ -46,6 +47,7 @@ export const defaultWidthFeet = 100;
 
 export const defaultGrid: Grid = {
   visible: true,
+  snap: true,
   cellFeet: 5,
   thickness: 1,
   color: '#000000',

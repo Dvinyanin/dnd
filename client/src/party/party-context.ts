@@ -1,0 +1,26 @@
+import { createContext, use } from 'react';
+import type { ConnectedUser, Live, PartyState } from '@dnd/shared';
+import type { SendAction, SendLive } from './party-connection.ts';
+
+export type PartyContextValue = {
+  partyId: string;
+  state: PartyState;
+  users: ConnectedUser[];
+  lives: Record<string, Live>;
+  sheetId: string | null;
+  selectedIds: ReadonlySet<string>;
+  followedLive: Live | null;
+  act: SendAction;
+  sendLive: SendLive;
+  select: (ids: Iterable<string>) => void;
+  toggleSelected: (id: string) => void;
+  stopFollowing: () => void;
+};
+
+export const PartyContext = createContext<PartyContextValue | null>(null);
+
+export function useParty(): PartyContextValue {
+  const party = use(PartyContext);
+  if (!party) throw new Error('PartyContext is missing');
+  return party;
+}

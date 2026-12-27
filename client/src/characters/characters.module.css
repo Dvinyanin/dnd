@@ -1,0 +1,147 @@
+.create,
+.hpControls,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.create select {
+  flex: 1;
+}
+
+.hpControls input {
+  flex: 1;
+  width: 60px;
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 12px 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  width: 100%;
+  min-width: 0;
+  border-color: transparent;
+  text-align: left;
+}
+
+.item[aria-pressed='true'] {
+  background: var(--selected);
+}
+
+.template {
+  display: flex;
+}
+
+.template > button:last-child {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place {
+  max-width: 90px;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hp {
+  display: flex;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.hpTrack {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: #542e39;
+  overflow: hidden;
+}
+
+.hpTrack > span {
+  display: block;
+  height: 100%;
+  background: #59c99c;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  align-items: end;
+}
+
+.colors {
+  display: flex;
+  gap: 6px;
+}
+
+.colors button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.colors button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.conditions button {
+  padding: 3px 7px;
+  font-size: 13px;
+}
+
+.conditions button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--selected);
+}

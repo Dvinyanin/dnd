@@ -1,32 +1,29 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import type { SheetMap, TreeNode } from '@dnd/shared';
-import type { SendAction } from '../party/party-connection.ts';
+import { useParty } from '../party/party-context.ts';
 import { calibrate, type CellSelection } from './grid.ts';
 import { MapPanel } from './MapPanel.tsx';
 import { MapView } from './MapView.tsx';
 import styles from './SheetView.module.css';
-import { imageTypes, uploadImage, type UploadError } from './upload-image.ts';
+import {
+  imageTypes,
+  uploadErrorTexts,
+  uploadImage,
+  type UploadError,
+} from './upload-image.ts';
 import { useMapDraft } from './use-map-draft.ts';
 
 type SheetViewProps = {
-  partyId: string;
   sheet: TreeNode;
-  onAction: SendAction;
+  panelOpen: boolean;
+  onOpenPanel: () => void;
 };
 
-const errorTexts: Record<UploadError, string> = {
-  'too-large': 'Картинка больше 20 МБ. Уменьшите её или сохраните в WebP.',
-  unsupported: 'Не получилось открыть файл. Подходят PNG, JPEG и WebP.',
-  'storage-full': 'На сервере закончилось место для картинок.',
-  'too-often': 'Слишком много загрузок подряд. Попробуйте позже.',
-  failed: 'Не удалось загрузить картинку. Проверьте связь и попробуйте снова.',
-};
-
-export function SheetView({ partyId, sheet, onAction }: SheetViewProps) {
+export function SheetView({ sheet, panelOpen, onOpenPanel }: SheetViewProps) {
+  const { partyId, act } = useParty();
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<UploadError | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
 
   const chooseFile = () => fileInput.current?.click();
 
@@ -39,27 +36,20 @@ export function SheetView({ partyId, sheet, onAction }: SheetViewProps) {
     const result = await uploadImage(partyId, file);
     setUploading(false);
     if (!result.ok) return setError(result.error);
-    onAction({ type: 'map.setImage', id: sheet.id, image: result.image });
-    setPanelOpen(true);
+    act({ type: 'map.setImage', id: sheet.id, image: result.image });
+    onOpenPanel();
   };
 
   return (
     <div className={styles.sheet}>
-      <header className={styles.header}>
-        <h2>{sheet.name}</h2>
-        {uploading && <span role="status">Загрузка картинки…</span>}
-        {sheet.map && (
-          <button
-            aria-expanded={panelOpen}
-            onClick={() => setPanelOpen(!panelOpen)}
-          >
-            Настройки карты
-          </button>
-        )}
-      </header>
+      {uploading && (
+        <p className={styles.status} role="status">
+          Загрузка картинки…
+        </p>
+      )}
       {error && (
         <p className={styles.error} role="alert">
-          {errorTexts[error]}
+          {uploadErrorTexts[error]}
         </p>
       )}
       <input
@@ -67,14 +57,14 @@ export function SheetView({ partyId, sheet, onAction }: SheetViewProps) {
         type="file"
         hidden
         accept={imageTypes.join(',')}
+        aria-label="Файл карты"
         onChange={handleFile}
       />
       {sheet.map ? (
         <MapWorkspace
-          sheetId={sheet.id}
+          sheet={sheet}
           map={sheet.map}
           panelOpen={panelOpen}
-          onAction={onAction}
           onReplace={chooseFile}
         />
       ) : (
@@ -90,24 +80,23 @@ export function SheetView({ partyId, sheet, onAction }: SheetViewProps) {
 }
 
 type MapWorkspaceProps = {
-  sheetId: string;
+  sheet: TreeNode;
   map: SheetMap;
   panelOpen: boolean;
-  onAction: SendAction;
   onReplace: () => void;
 };
 
 function MapWorkspace({
-  sheetId,
+  sheet,
   map: savedMap,
   panelOpen,
-  onAction,
   onReplace,
 }: MapWorkspaceProps) {
+  const { act } = useParty();
   const [selectingCells, setSelectingCells] = useState(false);
   const [cellCount, setCellCount] = useState(1);
   const { map, change } = useMapDraft(savedMap, (changes, onSettled) => {
-    onAction({ type: 'map.configure', id: sheetId, ...changes }, onSettled);
+    act({ type: 'map.configure', id: sheet.id, ...changes }, onSettled);
   });
 
   const handleSelectCells = (selection: CellSelection) => {
@@ -117,13 +106,14 @@ function MapWorkspace({
 
   const handleRemove = () => {
     if (confirm('Убрать карту с листа вместе с настройками сетки?')) {
-      onAction({ type: 'map.remove', id: sheetId });
+      act({ type: 'map.remove', id: sheet.id });
     }
   };
 
   return (
     <div className={styles.workspace}>
       <MapView
+        sheet={sheet}
         map={map}
         selectingCells={panelOpen && selectingCells}
         onSelectCells={handleSelectCells}

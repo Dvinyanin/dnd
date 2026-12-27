@@ -3,25 +3,25 @@
   flex: none;
   flex-direction: column;
   gap: 22px;
-  width: 270px;
+  width: 300px;
   padding: 16px;
   border-left: 1px solid var(--border);
   background: var(--panel);
   overflow-y: auto;
 }
 
-.panel section {
+:where(.panel) section {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.panel h3 {
+:where(.panel) h3 {
   margin: 0;
   font-size: 15px;
 }
 
-.panel label {
+:where(.panel) label {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -29,18 +29,23 @@
   color: var(--muted);
 }
 
-.panel input {
+:where(.panel) :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
   color: var(--text);
 }
 
-.panel input[type='range'] {
+:where(.panel) p {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+:where(.panel) input[type='range'] {
   padding: 0;
   accent-color: var(--accent);
 }
 
-.panel input[type='color'] {
+:where(.panel) input[type='color'] {
   height: 34px;
   padding: 3px;
 }

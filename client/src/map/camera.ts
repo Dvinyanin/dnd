@@ -1,3 +1,5 @@
+import type { LiveArea } from '@dnd/shared';
+
 export type Point = { x: number; y: number };
 
 export type Size = { width: number; height: number };
@@ -16,6 +18,36 @@ export function fitCamera(view: Size, image: Size): Camera {
     x: (view.width - zoom) / 2,
     y: (view.height - zoom * ratio) / 2,
     zoom,
+  };
+}
+
+export function getArea(
+  camera: Camera,
+  view: Size,
+  widthFeet: number,
+): LiveArea {
+  const pixelsPerFoot = camera.zoom / widthFeet;
+  return {
+    x: -camera.x / pixelsPerFoot,
+    y: -camera.y / pixelsPerFoot,
+    width: view.width / pixelsPerFoot,
+    height: view.height / pixelsPerFoot,
+  };
+}
+
+export function showArea(
+  area: LiveArea,
+  view: Size,
+  widthFeet: number,
+): Camera {
+  const pixelsPerFoot = Math.min(
+    view.width / area.width,
+    view.height / area.height,
+  );
+  return {
+    x: view.width / 2 - (area.x + area.width / 2) * pixelsPerFoot,
+    y: view.height / 2 - (area.y + area.height / 2) * pixelsPerFoot,
+    zoom: pixelsPerFoot * widthFeet,
   };
 }
 

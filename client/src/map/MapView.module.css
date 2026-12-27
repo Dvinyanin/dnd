@@ -10,7 +10,7 @@
   cursor: grabbing;
 }
 
-.view[data-selecting] {
+.view[data-drawing] {
   cursor: crosshair;
 }
 

@@ -1,52 +1,129 @@
 import { z } from 'zod';
+import {
+  characterChangesSchema,
+  characterSchema,
+  nameSchema,
+  templateSchema,
+} from './character.ts';
+import { drawingSchema } from './drawing.ts';
+import { coordinateSchema, idSchema, idsSchema } from './ids.ts';
+import { diceSchema } from './log.ts';
 import { gridSchema, mapImageSchema, widthFeetSchema } from './map.ts';
 
-export const nameSchema = z.string().trim().min(1).max(100);
-
-const idSchema = z.string().regex(/^[\w-]{8,64}$/);
+const action = <T extends string, S extends z.ZodRawShape>(type: T, shape: S) =>
+  z.strictObject({ type: z.literal(type), ...shape });
 
 export const actionSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('party.rename'),
-    name: nameSchema,
-  }),
-  z.strictObject({
-    type: z.literal('node.create'),
+  action('party.rename', { name: nameSchema }),
+
+  action('node.create', {
     id: idSchema,
     parentId: idSchema.nullable(),
     kind: z.enum(['directory', 'sheet']),
     name: nameSchema,
   }),
-  z.strictObject({
-    type: z.literal('node.rename'),
-    id: idSchema,
-    name: nameSchema,
-  }),
-  z.strictObject({
-    type: z.literal('node.move'),
+  action('node.rename', { id: idSchema, name: nameSchema }),
+  action('node.move', {
     id: idSchema,
     parentId: idSchema.nullable(),
     beforeId: idSchema.nullable(),
   }),
-  z.strictObject({
-    type: z.literal('node.delete'),
-    id: idSchema,
-  }),
-  z.strictObject({
-    type: z.literal('map.setImage'),
-    id: idSchema,
-    image: mapImageSchema,
-  }),
-  z.strictObject({
-    type: z.literal('map.configure'),
+  action('node.delete', { id: idSchema }),
+
+  action('map.setImage', { id: idSchema, image: mapImageSchema }),
+  action('map.configure', {
     id: idSchema,
     widthFeet: widthFeetSchema.optional(),
     grid: gridSchema.partial().optional(),
   }),
-  z.strictObject({
-    type: z.literal('map.remove'),
+  action('map.remove', { id: idSchema }),
+
+  action('drawing.add', { sheetId: idSchema, drawing: drawingSchema }),
+  action('drawing.move', {
+    sheetId: idSchema,
     id: idSchema,
+    x: coordinateSchema,
+    y: coordinateSchema,
   }),
+  action('drawing.delete', { sheetId: idSchema, id: idSchema }),
+  action('drawing.clear', { sheetId: idSchema }),
+
+  action('character.create', { character: characterSchema }),
+  action('character.update', {
+    ids: idsSchema,
+    changes: characterChangesSchema,
+  }),
+  action('character.place', {
+    sheetId: idSchema,
+    places: z
+      .array(
+        z.strictObject({
+          id: idSchema,
+          x: coordinateSchema,
+          y: coordinateSchema,
+        }),
+      )
+      .min(1)
+      .max(200),
+  }),
+  action('character.unplace', { ids: idsSchema }),
+  action('character.damage', {
+    ids: idsSchema,
+    amount: z.int().min(-9999).max(9999),
+  }),
+  action('character.delete', { ids: idsSchema }),
+
+  action('template.create', { template: templateSchema }),
+  action('template.delete', { id: idSchema }),
+
+  action('combat.start', { ids: idsSchema }),
+  action('combat.turn', { step: z.literal([1, -1]) }),
+  action('combat.add', { ids: idsSchema }),
+  action('combat.remove', { ids: idsSchema }),
+  action('combat.end', {}),
+  action('combat.rollInitiative', { ids: idsSchema }),
+
+  action('dice.roll', { dice: diceSchema }),
 ]);
 
 export type Action = z.infer<typeof actionSchema>;
+
+type RandomAction = Extract<
+  Action,
+  { type: 'dice.roll' | 'combat.rollInitiative' }
+>;
+
+export type PartyAction =
+  | Exclude<Action, RandomAction>
+  | {
+      type: 'dice.rolled';
+      dice: z.infer<typeof diceSchema>;
+      results: number[];
+    }
+  | {
+      type: 'combat.initiativeRolled';
+      rolls: { id: string; result: number }[];
+    };
+
+export function rollAction(
+  input: Action,
+  rollDie: (sides: number) => number,
+): PartyAction {
+  switch (input.type) {
+    case 'dice.roll':
+      return {
+        type: 'dice.rolled',
+        dice: input.dice,
+        results: Array.from({ length: input.dice.count }, () =>
+          rollDie(input.dice.sides),
+        ),
+      };
+    case 'combat.rollInitiative':
+      return {
+        type: 'combat.initiativeRolled',
+        rolls: input.ids.map((id) => ({ id, result: rollDie(20) })),
+      };
+    default:
+      return input;
+  }
+}

@@ -1,5 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import type { TreeNode, TreeNodeKind } from '@dnd/shared';
+import { createId } from '../create-id.ts';
 import {
   getDropPlace,
   getDropPosition,
@@ -12,7 +13,7 @@ import { TreeIcon } from './TreeIcon.tsx';
 
 type SheetTreeProps = {
   nodes: TreeNode[];
-  selectedId: string;
+  selectedId: string | null;
   onSelect: (id: string) => void;
   onAction: SendAction;
 };
@@ -33,13 +34,6 @@ const newNames: Record<TreeNodeKind, string> = {
   directory: 'Новая директория',
   sheet: 'Новый лист',
 };
-
-function createId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(
-    '',
-  );
-}
 
 export function SheetTree({
   nodes: savedNodes,

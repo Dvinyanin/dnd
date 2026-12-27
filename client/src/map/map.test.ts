@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
-import { fitCamera, zoomAt } from './camera.ts';
-import { calibrate, getGridLines } from './grid.ts';
+import { defaultGrid } from '@dnd/shared';
+import { fitCamera, getArea, showArea, zoomAt } from './camera.ts';
+import { calibrate, getGridLines, snapToGrid } from './grid.ts';
 
 test('the whole image fits in the view and is centered', () => {
   const camera = fitCamera(
@@ -20,6 +21,27 @@ test('zooming keeps the point under the cursor in place', () => {
   ];
   expect(zoomed.zoom).toBe(800);
   expect(imagePoint(zoomed)).toEqual(imagePoint(camera));
+});
+
+test('an area shown on another screen stays centered and fully visible', () => {
+  const camera = { x: -100, y: -50, zoom: 2000 };
+  const area = getArea(camera, { width: 1000, height: 500 }, 100);
+  expect(area).toEqual({ x: 5, y: 2.5, width: 50, height: 25 });
+  expect(showArea(area, { width: 1000, height: 500 }, 100)).toEqual(camera);
+
+  const other = getArea(
+    showArea(area, { width: 500, height: 500 }, 100),
+    { width: 500, height: 500 },
+    100,
+  );
+  expect(other).toEqual({ x: 5, y: -10, width: 50, height: 50 });
+});
+
+test('tokens snap to cells by their size and the grid offset', () => {
+  const grid = { ...defaultGrid, offsetX: 1 };
+  expect(snapToGrid({ x: 9, y: 9 }, 5, grid)).toEqual({ x: 8.5, y: 7.5 });
+  expect(snapToGrid({ x: 9, y: 9 }, 10, grid)).toEqual({ x: 11, y: 10 });
+  expect(snapToGrid({ x: 9, y: 9 }, 2.5, grid)).toEqual({ x: 8.5, y: 7.5 });
 });
 
 test('grid lines cover the range and respect the offset', () => {

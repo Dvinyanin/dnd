@@ -4,7 +4,8 @@ import {
   widthFeetLimits,
   type SheetMap,
 } from '@dnd/shared';
-import styles from './MapPanel.module.css';
+import { SidePanel } from '../SidePanel.tsx';
+import styles from '../SidePanel.module.css';
 import { NumberField } from './NumberField.tsx';
 import type { MapChanges } from './use-map-draft.ts';
 
@@ -36,7 +37,7 @@ export function MapPanel({
   const height = heightFeet(map);
 
   return (
-    <aside className={styles.panel} aria-label="Настройки карты">
+    <SidePanel label="Карта">
       <section>
         <h3>Размер</h3>
         <NumberField
@@ -64,6 +65,16 @@ export function MapPanel({
             }
           />
           Показывать сетку
+        </label>
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            checked={grid.snap}
+            onChange={(event) =>
+              onChange({ grid: { snap: event.target.checked } })
+            }
+          />
+          Ставить фишки по клеткам
         </label>
         <NumberField
           label="Клетка, футы"
@@ -148,6 +159,6 @@ export function MapPanel({
         <button onClick={onReplace}>Заменить</button>
         <button onClick={onRemove}>Убрать карту</button>
       </section>
-    </aside>
+    </SidePanel>
   );
 }

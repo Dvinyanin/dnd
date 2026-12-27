@@ -1,4 +1,5 @@
 import { widthFeetLimits, type Grid } from '@dnd/shared';
+import type { Point } from './camera.ts';
 
 export type CellSelection = {
   left: number;
@@ -23,6 +24,19 @@ export function getGridLines(
     { length: Math.max(0, last - first + 1) },
     (_, index) => offset + (first + index) * cell,
   );
+}
+
+export function snapToGrid(
+  { x, y }: Point,
+  sizeFeet: number,
+  { cellFeet, offsetX, offsetY }: Grid,
+): Point {
+  const half = (Math.max(1, Math.round(sizeFeet / cellFeet)) * cellFeet) / 2;
+  const snap = (value: number, offset: number) =>
+    round(
+      Math.round((value - half - offset) / cellFeet) * cellFeet + offset + half,
+    );
+  return { x: snap(x, offsetX), y: snap(y, offsetY) };
 }
 
 export function calibrate(

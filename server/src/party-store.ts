@@ -3,10 +3,15 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   ActionError,
   applyAction,
-  type Action,
+  createPartyState,
+  getUsedImageIds,
+  restorePartyState,
+  type ActionContext,
   type Party,
-  type PartyState,
+  type PartyAction,
 } from '@dnd/shared';
+
+const maxStateLength = 2_000_000;
 
 export type PartyStore = ReturnType<typeof createPartyStore>;
 
@@ -35,7 +40,7 @@ export function createPartyStore(db: DatabaseSync) {
     if (!row) return null;
     return {
       rev: Number(row.rev),
-      state: JSON.parse(String(row.state)) as PartyState,
+      state: restorePartyState(JSON.parse(String(row.state))),
     };
   }
 
@@ -44,24 +49,30 @@ export function createPartyStore(db: DatabaseSync) {
 
     create(name: string): string {
       const id = randomBytes(16).toString('base64url');
-      const state: PartyState = { name, nodes: [] };
-      insert.run(id, JSON.stringify(state));
+      insert.run(id, JSON.stringify(createPartyState(name)));
       return id;
     },
 
-    apply(id: string, action: Action): number {
+    apply(id: string, action: PartyAction, context: ActionContext): number {
       const party = get(id);
       if (!party) throw new ActionError('not-found');
       const rev = party.rev + 1;
-      update.run(rev, JSON.stringify(applyAction(party.state, action)), id);
+      const state = JSON.stringify(applyAction(party.state, action, context));
+      if (
+        state.length > maxStateLength &&
+        state.length > JSON.stringify(party.state).length
+      ) {
+        throw new ActionError('limit');
+      }
+      update.run(rev, state, id);
       return rev;
     },
 
     usedImageIds(): Set<string> {
       const ids = new Set<string>();
       for (const row of selectStates.iterate()) {
-        const { nodes } = JSON.parse(String(row.state)) as PartyState;
-        for (const node of nodes) if (node.map) ids.add(node.map.image.id);
+        const state = restorePartyState(JSON.parse(String(row.state)));
+        for (const id of getUsedImageIds(state)) ids.add(id);
       }
       return ids;
     },
