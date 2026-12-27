@@ -80,6 +80,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   action('combat.turn', { step: z.literal([1, -1]) }),
   action('combat.add', { ids: idsSchema }),
   action('combat.remove', { ids: idsSchema }),
+  action('combat.move', { id: idSchema, beforeId: idSchema.nullable() }),
   action('combat.end', {}),
   action('combat.rollInitiative', { ids: idsSchema }),
 

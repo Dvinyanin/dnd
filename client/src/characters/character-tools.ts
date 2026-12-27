@@ -1,4 +1,4 @@
-import type { Character, CharacterTemplate, Role } from '@dnd/shared';
+import type { Character, CharacterTemplate, Combat, Role } from '@dnd/shared';
 import { createId } from '../create-id.ts';
 
 export const roleNames: Record<Role, string> = {
@@ -116,4 +116,16 @@ export function fromTemplate(
     locked: false,
     place: null,
   };
+}
+
+export function getStats(character: Character, combat: Combat | null): string {
+  const { id, role, ac, initiative, initiativeBonus: bonus } = character;
+  const inCombat = combat?.participantIds.includes(id) ?? false;
+  const parts: string[] = [];
+  if (role !== 'neutral') parts.push(`КД ${ac}`);
+  if (inCombat && initiative !== null) parts.push(`Ин. ${initiative}`);
+  if (!inCombat && role !== 'neutral') {
+    parts.push(`Ин. ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)}`);
+  }
+  return parts.join('  ');
 }

@@ -174,10 +174,7 @@ describe('combat', () => {
       setInitiative('rat', 20),
     );
     expect(turn(result)).toEqual([1, 'orc']);
-    const order = result.combat
-      ? getTurnOrder(result.combat, result.characters)
-      : [];
-    expect(order.map(({ id }) => id)).toEqual(['rat', 'orc', 'elf']);
+    expect(order(result)).toEqual(['rat', 'orc', 'elf']);
   });
 
   test('deleting the current character passes the turn on', () => {
@@ -190,6 +187,38 @@ describe('combat', () => {
       2,
       'orc',
     ]);
+  });
+
+  const order = (result: PartyState) =>
+    result.combat
+      ? getTurnOrder(result.combat, result.characters).map(({ id }) => id)
+      : [];
+
+  test('a moved participant keeps the place and the current turn', () => {
+    const move: PartyAction = {
+      type: 'combat.move',
+      id: 'elf',
+      beforeId: 'orc',
+    };
+    const moved = run(...begin, next, move);
+    expect(order(moved)).toEqual(['elf', 'orc', 'rat']);
+    expect(turn(moved)).toEqual([1, 'orc']);
+    const last = run(...begin, { ...move, id: 'orc', beforeId: null });
+    expect(order(last)).toEqual(['rat', 'elf', 'orc']);
+    expect(order(run(...begin, move, setInitiative('rat', 30)))).toEqual([
+      'rat',
+      'elf',
+      'orc',
+    ]);
+  });
+
+  test('only participants can be moved', () => {
+    expect(() =>
+      run(
+        { type: 'combat.start', ids: ['elf', 'orc'] },
+        { type: 'combat.move', id: 'rat', beforeId: 'elf' },
+      ),
+    ).toThrow('not-found');
   });
 
   test('combat ends without participants', () => {

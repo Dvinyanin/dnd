@@ -10,14 +10,39 @@ export function getTurnOrder(
   combat: Combat,
   characters: Character[],
 ): Character[] {
-  const participants = new Set(combat.participantIds);
-  const initiative = (character: Character) =>
-    character.initiative ?? Number.NEGATIVE_INFINITY;
-  return characters
-    .filter((character) => participants.has(character.id))
-    .sort((a, b) =>
-      initiative(a) === initiative(b) ? 0 : initiative(b) - initiative(a),
-    );
+  const byId = new Map(characters.map((item) => [item.id, item]));
+  return combat.participantIds.flatMap((id) => byId.get(id) ?? []);
+}
+
+export function placeByInitiative(
+  combat: Combat,
+  characters: Character[],
+  ids: string[],
+): Combat {
+  const initiatives = new Map(
+    characters.map(({ id, initiative }) => [id, initiative ?? -Infinity]),
+  );
+  const get = (id: string) => initiatives.get(id) ?? -Infinity;
+  const placed = combat.participantIds.filter((id) => ids.includes(id));
+  const order = combat.participantIds.filter((id) => !ids.includes(id));
+  for (const id of placed) {
+    const index = order.findIndex((other) => get(other) < get(id));
+    order.splice(index === -1 ? order.length : index, 0, id);
+  }
+  return { ...combat, participantIds: order };
+}
+
+export function moveParticipant(
+  combat: Combat,
+  id: string,
+  beforeId: string | null,
+): Combat | null {
+  const order = combat.participantIds.filter((other) => other !== id);
+  const index = beforeId === null ? order.length : order.indexOf(beforeId);
+  if (index === -1 || order.length === combat.participantIds.length) {
+    return null;
+  }
+  return { ...combat, participantIds: order.toSpliced(index, 0, id) };
 }
 
 export function changeTurn(

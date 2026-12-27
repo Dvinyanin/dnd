@@ -103,6 +103,8 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 
 A game master's assistant, not a rules engine: initiative, turns, hit points (temporary ones are spent first), conditions, dice rolls, distance measuring. The game master makes the rules decisions: don't automate hits, saving throws, spells or class features.
 
+`participantIds` of a combat is the turn order. Setting or rolling initiative puts that participant in its place by initiative; dragging in the list changes the order without changing initiative.
+
 ### MCP
 
 The server exposes an MCP endpoint, so that an agent can create opponents, run combat and build maps from a description of rooms, walls and doors. Its tools call the same actions as the interface: keep the logic in the actions, not in the client.

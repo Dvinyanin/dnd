@@ -12,7 +12,7 @@ import {
 } from '@dnd/shared';
 import type Konva from 'konva';
 import { Image, Layer, Rect, Shape, Stage } from 'react-konva';
-import { fromTemplate } from '../characters/character-tools.ts';
+import { fromTemplate, getStats } from '../characters/character-tools.ts';
 import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
 import { useParty } from '../party/party-context.ts';
@@ -30,7 +30,7 @@ import { MapToolbar } from './MapToolbar.tsx';
 import styles from './MapView.module.css';
 import { Measure } from './Measure.tsx';
 import { getAngle, getDistance, toLinePoints } from './shapes.ts';
-import { Token } from './Token.tsx';
+import { getLabelFeet, Token } from './Token.tsx';
 import type { Tool } from './tools.ts';
 import { useImage } from './use-image.ts';
 import { useSize } from './use-size.ts';
@@ -57,6 +57,7 @@ type PointerEventHandler = (
 const wheelSpeed = 0.0015;
 const minCellPixels = 4;
 const minGesturePixels = 6;
+const minStatsPixels = 48;
 
 const arrows: Record<string, [number, number]> = {
   ArrowLeft: [-1, 0],
@@ -455,6 +456,11 @@ export function MapView({
               position={moves.getPosition(token)}
               selected={selectedIds.has(token.id)}
               current={state.combat?.currentId === token.id}
+              stats={
+                getLabelFeet(token.sizeFeet) * pixelsPerFoot >= minStatsPixels
+                  ? getStats(token, state.combat)
+                  : ''
+              }
               draggable={usingPointer && !token.locked}
               onSelect={(add) => {
                 setSelectedDrawingId(null);

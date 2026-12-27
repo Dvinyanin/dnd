@@ -1,7 +1,13 @@
 import { ActionError } from './action-error.ts';
 import type { PartyAction } from './actions.ts';
 import { changeHp, type Character } from './character.ts';
-import { changeTurn, removeParticipants, type Combat } from './combat.ts';
+import {
+  changeTurn,
+  moveParticipant,
+  placeByInitiative,
+  removeParticipants,
+  type Combat,
+} from './combat.ts';
 import { maxDrawings, type Drawing } from './drawing.ts';
 import { maxLogEntries, type LogEvent } from './log.ts';
 import { defaultGrid, defaultWidthFeet, type SheetMap } from './map.ts';
@@ -97,6 +103,12 @@ function updateCombat(
 ): PartyState {
   if (!state.combat) throw new ActionError('not-found');
   return { ...state, combat: change(state.combat) };
+}
+
+function reorderCombat(state: PartyState, ids: string[]): PartyState {
+  const { combat, characters } = state;
+  if (!combat) return state;
+  return { ...state, combat: placeByInitiative(combat, characters, ids) };
 }
 
 function addToLog(
@@ -226,11 +238,16 @@ export function applyAction(
       return { ...state, characters: [...characters, character] };
     }
 
-    case 'character.update':
-      return updateCharacters(state, action.ids, (character) => {
-        const next = { ...character, ...action.changes };
+    case 'character.update': {
+      const { ids, changes } = action;
+      const updated = updateCharacters(state, ids, (character) => {
+        const next = { ...character, ...changes };
         return { ...next, hp: Math.min(next.hp, next.maxHp) };
       });
+      return changes.initiative === undefined
+        ? updated
+        : reorderCombat(updated, ids);
+    }
 
     case 'character.place': {
       const { sheetId } = action;
@@ -321,6 +338,13 @@ export function applyAction(
         removeParticipants(combat, characters, new Set(action.ids)),
       );
 
+    case 'combat.move':
+      return updateCombat(state, (combat) => {
+        const next = moveParticipant(combat, action.id, action.beforeId);
+        if (!next) throw new ActionError('not-found');
+        return next;
+      });
+
     case 'combat.end':
       return updateCombat(state, () => null);
 
@@ -333,7 +357,11 @@ export function applyAction(
         events.push({ kind: 'initiative', characterName: name, result, bonus });
         return { ...character, initiative: result + bonus };
       });
-      return addToLog(next, events, context);
+      return addToLog(
+        reorderCombat(next, [...results.keys()]),
+        events,
+        context,
+      );
     }
 
     case 'dice.rolled': {

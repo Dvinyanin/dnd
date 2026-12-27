@@ -11,6 +11,7 @@ type TokenProps = {
   position: Point;
   selected: boolean;
   current: boolean;
+  stats: string;
   draggable: boolean;
   onSelect: (add: boolean) => void;
   onDragStart: DragHandler;
@@ -19,6 +20,12 @@ type TokenProps = {
 };
 
 const designSize = 64;
+
+const getLabelScale = (sizeFeet: number) =>
+  Math.min(1, Math.sqrt(5 / sizeFeet));
+
+export const getLabelFeet = (sizeFeet: number) =>
+  sizeFeet * getLabelScale(sizeFeet);
 
 function Portrait({ id }: { id: string }) {
   const { image } = useImage(`/api/images/${id}`);
@@ -38,6 +45,7 @@ export function Token({
   position,
   selected,
   current,
+  stats,
   draggable,
   onSelect,
   onDragStart,
@@ -46,6 +54,7 @@ export function Token({
 }: TokenProps) {
   const { name, color, hp, maxHp, conditions, portraitId } = character;
   const scale = character.sizeFeet / designSize;
+  const labelScale = getLabelScale(character.sizeFeet);
 
   const handleClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
     event.cancelBubble = true;
@@ -123,21 +132,38 @@ export function Token({
           height={6}
           fill="#59e1ac"
         />
-        <Text
-          text={name}
-          x={-60}
-          y={34}
-          width={120}
-          align="center"
-          wrap="none"
-          ellipsis
-          fontFamily="system-ui, sans-serif"
-          fontSize={13}
-          fill="#ffffff"
-          stroke="#14171c"
-          strokeWidth={3}
-          fillAfterStrokeEnabled
-        />
+        <Group y={34} scaleX={labelScale} scaleY={labelScale}>
+          <Text
+            text={name}
+            x={-60}
+            width={120}
+            align="center"
+            wrap="none"
+            ellipsis
+            fontFamily="system-ui, sans-serif"
+            fontSize={13}
+            fill="#ffffff"
+            stroke="#14171c"
+            strokeWidth={3}
+            fillAfterStrokeEnabled
+          />
+          {stats && (
+            <Text
+              text={stats}
+              x={-60}
+              y={15}
+              width={120}
+              align="center"
+              wrap="none"
+              fontFamily="system-ui, sans-serif"
+              fontSize={12}
+              fill="#ffcf7e"
+              stroke="#14171c"
+              strokeWidth={3}
+              fillAfterStrokeEnabled
+            />
+          )}
+        </Group>
         {conditions.length > 0 && (
           <>
             <Circle x={21} y={-21} radius={9} fill="#e0a84c" />

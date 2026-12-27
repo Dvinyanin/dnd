@@ -1,3 +1,4 @@
+import { useState, type DragEvent } from 'react';
 import { getTurnOrder, type Character } from '@dnd/shared';
 import { HpBar } from '../characters/HpBar.tsx';
 import { HpControls } from '../characters/HpControls.tsx';
@@ -6,24 +7,37 @@ import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
 import styles from './CombatPanel.module.css';
 
+type DropTarget = { id: string; after: boolean };
+
+const getIds = (characters: Character[]) => characters.map(({ id }) => id);
+
 export function CombatPanel() {
   const { state, sheetId, selectedIds, act, select } = useParty();
   const { combat, characters } = state;
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [target, setTarget] = useState<DropTarget | null>(null);
   const here = characters.filter(({ place }) => place?.sheetId === sheetId);
 
   if (!combat) {
+    const chosen = here.filter(({ id }) => selectedIds.has(id));
+    const start = (fighters: Character[]) =>
+      act({ type: 'combat.start', ids: getIds(fighters) });
     return (
       <section>
         <h3>Бой</h3>
         {here.length > 0 ? (
           <>
-            <p>На листе персонажей: {here.length}. Все они вступят в бой.</p>
-            <button
-              onClick={() =>
-                act({ type: 'combat.start', ids: here.map(({ id }) => id) })
-              }
-            >
-              Начать бой
+            <p>
+              Чтобы в бой вступили не все, выделите участников на карте: щелчком
+              с Ctrl или рамкой с Shift.
+            </p>
+            {chosen.length > 0 && (
+              <button onClick={() => start(chosen)}>
+                Начать бой с выделенными ({chosen.length})
+              </button>
+            )}
+            <button onClick={() => start(here)}>
+              Начать бой со всеми на листе ({here.length})
             </button>
           </>
         ) : (
@@ -40,11 +54,47 @@ export function CombatPanel() {
   const newcomers = here.filter(
     ({ id }) => !combat.participantIds.includes(id),
   );
+  const chosenNewcomers = newcomers.filter(({ id }) => selectedIds.has(id));
+  const add = (fighters: Character[]) =>
+    act({ type: 'combat.add', ids: getIds(fighters) });
   const selected = order.filter(({ id }) => selectedIds.has(id));
 
   const handleInitiative = ({ id }: Character, text: string) => {
     const initiative = parseInteger(text, -1000, 1000);
     act({ type: 'character.update', ids: [id], changes: { initiative } });
+  };
+
+  const handleDragStart = (event: DragEvent<HTMLElement>, id: string) => {
+    const row = event.currentTarget.closest('li');
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', '');
+    if (row) event.dataTransfer.setDragImage(row, 8, row.offsetHeight / 2);
+    setDraggedId(id);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLElement>, id: string) => {
+    if (!draggedId) return;
+    event.preventDefault();
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    const after = event.clientY > top + height / 2;
+    if (target?.id !== id || target.after !== after) setTarget({ id, after });
+  };
+
+  const handleDragEnd = () => {
+    setDraggedId(null);
+    setTarget(null);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLElement>) => {
+    if (!draggedId || !target) return;
+    event.preventDefault();
+    const others = getIds(order).filter((id) => id !== draggedId);
+    const index = others.indexOf(target.id) + (target.after ? 1 : 0);
+    if (target.id !== draggedId) {
+      const beforeId = others[index] ?? null;
+      act({ type: 'combat.move', id: draggedId, beforeId });
+    }
+    handleDragEnd();
   };
 
   const handleEnd = () => {
@@ -95,7 +145,25 @@ export function CombatPanel() {
               aria-current={character.id === combat.currentId || undefined}
               data-selected={selectedIds.has(character.id) || undefined}
               data-down={character.hp === 0 || undefined}
+              data-drop={
+                target?.id === character.id && draggedId !== character.id
+                  ? target.after
+                    ? 'after'
+                    : 'before'
+                  : undefined
+              }
+              onDragOver={(event) => handleDragOver(event, character.id)}
+              onDrop={handleDrop}
             >
+              <span
+                className={styles.grip}
+                draggable
+                title="Перетащите, чтобы изменить очередь"
+                onDragStart={(event) => handleDragStart(event, character.id)}
+                onDragEnd={handleDragEnd}
+              >
+                ⠿
+              </span>
               <CommitField
                 number
                 hideLabel
@@ -128,13 +196,14 @@ export function CombatPanel() {
             </li>
           ))}
         </ol>
+        {chosenNewcomers.length > 0 && (
+          <button onClick={() => add(chosenNewcomers)}>
+            Добавить выделенных ({chosenNewcomers.length})
+          </button>
+        )}
         {newcomers.length > 0 && (
-          <button
-            onClick={() =>
-              act({ type: 'combat.add', ids: newcomers.map(({ id }) => id) })
-            }
-          >
-            Добавить с листа ({newcomers.length})
+          <button onClick={() => add(newcomers)}>
+            Добавить всех с листа ({newcomers.length})
           </button>
         )}
       </section>

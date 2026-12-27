@@ -38,6 +38,20 @@
   opacity: 0.55;
 }
 
+.order li[data-drop='before'] {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+.order li[data-drop='after'] {
+  box-shadow: 0 3px 0 var(--accent);
+}
+
+.grip {
+  flex: none;
+  color: var(--muted);
+  cursor: grab;
+}
+
 .order input {
   flex: none;
   width: 52px;
