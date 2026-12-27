@@ -6,7 +6,17 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-There is no app code yet, only the Python prototype. When the project is scaffolded, add the build, lint and test commands (including how to run a single test) here and remove this paragraph.
+So far there is only a skeleton: the client connects to the server and shows how many clients are online. The "Design" section describes the target.
+
+## Commands
+
+Node 24 or newer. Run everything from the repository root.
+
+- `npm run dev`: server on port 3000 and the Vite client on port 5173, which proxies `/api` and `/socket.io` to the server.
+- `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default).
+- `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting).
+- `npm test`: all tests. One file: `npm test -- server/src/app.test.ts`; one test: add `-t "part of the name"`.
+- Add a dependency to a package with `npm i <name> -w client` (or `server`, `shared`).
 
 ## Python prototype
 
@@ -22,11 +32,18 @@ Don't carry over these parts of it:
 
 ## Stack
 
-One repository with three TypeScript packages:
+One repository with three TypeScript packages (npm workspaces). Konva and SQLite are not installed yet: add them with the first feature that needs them.
 
 - `client`: React, Vite, the map on canvas via Konva (react-konva).
 - `server`: Node.js, Fastify for HTTP and image uploads, Socket.IO for live events, SQLite (better-sqlite3) for data, map images in a folder on disk.
 - `shared`: types, the list of actions and the combat logic, used by both sides.
+
+How the packages fit together:
+
+- Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
+- Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
+- `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
+- TypeScript stays at 6.0 until `typescript-eslint` supports 7.
 
 ## Design
 

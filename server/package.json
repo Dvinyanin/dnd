@@ -1,0 +1,21 @@
+{
+  "name": "@dnd/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@dnd/shared": "*",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.10",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "socket.io-client": "^4.8.4"
+  }
+}
