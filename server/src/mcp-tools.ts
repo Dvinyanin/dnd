@@ -825,7 +825,7 @@ export function registerTools(
   tool(
     'roll_initiative',
     'change',
-    'Rolls initiative for participants of the combat and puts them in their places in the turn order.',
+    'Rolls initiative for participants of the combat and puts them in their places in the turn order. Players can roll it themselves for the characters assigned to them: ask the user before rolling for those.',
     { ids: idsSchema },
     ({ ids }) => {
       act({ type: 'combat.rollInitiative', ids });

@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: accounts by invitation, owners, game masters and players of a party, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it.
+Working now: accounts by invitation, password reset links, owners, game masters and players of a party, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, animated dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it.
 
 ## Commands
 
@@ -57,8 +57,9 @@ How the packages fit together:
 
 - A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
 - Random results come only from the server: `rollAction` in `shared/src/actions.ts` turns a client action (a dice roll, initiative) into a `PartyAction` with the results before it is applied and broadcast. `applyAction` must stay deterministic: the author and time come in its context.
+- The dice animation (`client/src/dice`) only shows results that are already in the log: the client passes new log entries to `useDiceThrows` when an action arrives, so a new kind of log entry with dice needs a case in `createThrow` and `LogText`. `getFrame` computes the motion backwards from the resting position, so a die always stops on its value.
 - Roles: `canAct` and `getPlayerState` in `shared/src/access.ts` decide what a player may do and see. The server checks `canAct` for every action. Masters get actions as they are. Players get the same action when applying it to their filtered state gives the right result, otherwise a `changes` event with the changed parts of the filtered state (`getPlayerChanges`). A new field with something players must not see has to be filtered in `getPlayerState`, a new action that players may do has to be allowed in `canAct`: everything else is forbidden to them.
-- Accounts: `server/src/account-store.ts` (users, sessions), `server/src/member-store.ts` (members of parties, invitations, agent keys), `server/src/account-routes.ts`. Every route under `/api/` needs a session unless it has `isPublic` in its config, and a route of a party calls `getMember` with the needed role. Tokens are stored as hashes. After changing members call `realtime.updateMembers`, or open pages keep their old rights.
+- Accounts: `server/src/account-store.ts` (users, sessions), `server/src/member-store.ts` (members of parties, invitations, agent keys), `server/src/account-routes.ts`. Every route under `/api/` needs a session unless it has `isPublic` in its config, and a route of a party calls `getMember` with the needed role. Tokens are stored as hashes. Nobody can restore a forgotten password: the system user makes a link (`password_resets`) for a day and one use, a changed password cancels it. After changing members call `realtime.updateMembers`, or open pages keep their old rights.
 - What isn't saved (open sheet, visible area, who follows whom, a token being dragged, the ruler) is the user's `Live` state (`shared/src/live.ts`), sent in the `live` event without a revision. "Show to everyone" is the `show` event.
 - A new field in the party state needs a default in `restorePartyState` (`shared/src/party.ts`), because saved parties don't have it.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
@@ -125,7 +126,7 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 - The creator of a party is its owner and, by default, a game master. Only the owner invites people, removes them and changes who is a game master, there can be several. The owner can stop being a game master and return.
 - A game master sees and changes everything in the party.
 - A player sees only open sheets; a new sheet is closed. On an open sheet everything is visible, including exact hit points and notes of opponents (user decision).
-- A player controls the characters assigned to them (`playerId`): moves them between open sheets, changes hit points, conditions, notes, the icon and the portrait. Players also roll dice and use the ruler. Combat, drawings and maps belong to game masters.
+- A player controls the characters assigned to them (`playerId`): moves them between open sheets, changes hit points, conditions, notes, the icon and the portrait. Players also roll dice, use the ruler and roll initiative for their characters in a combat, once: clearing the field by a game master allows another roll. The rest of combat, drawings and maps belong to game masters.
 - Assigned characters are visible to all players, but without a place if they stand on a closed sheet.
 - The server must not send players hidden data: hiding it only when drawing leaves it visible in the browser's developer tools.
 

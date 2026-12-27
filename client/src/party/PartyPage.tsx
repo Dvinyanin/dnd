@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { canControl } from '@dnd/shared';
+import { canControl, type LogEntry } from '@dnd/shared';
 import { useSession } from '../account/session.ts';
 import { AgentPanel } from '../agent/AgentPanel.tsx';
 import { BestiaryPanel } from '../bestiary/BestiaryPanel.tsx';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { CharacterPanel } from '../characters/CharacterPanel.tsx';
 import { CombatPanel } from '../combat/CombatPanel.tsx';
+import { DiceOverlay } from '../dice/DiceOverlay.tsx';
 import { DicePanel } from '../dice/DicePanel.tsx';
+import { useDiceThrows } from '../dice/use-dice-throws.ts';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
 import { UpdatedAt } from '../UpdatedAt.tsx';
@@ -55,6 +57,9 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const connection = useRef<ReturnType<typeof openParty>>(null);
+  const throws = useDiceThrows();
+  const addThrow = throws.add;
+  const handleLog = useRef<(added: LogEntry[]) => void>(addThrow);
 
   const followedUser = view.users.find(({ id }) => id === followingId);
   const followedLive = followedUser ? view.lives[followedUser.id] : undefined;
@@ -73,11 +78,17 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const partyName = state?.name;
 
   useEffect(() => {
+    handleLog.current = addThrow;
+  }, [addThrow]);
+
+  useEffect(() => {
     const handleShow = (shownId: string) => {
       setFollowingId(null);
       setSelectedSheetId(shownId);
     };
-    const current = openParty(partyId, setView, handleShow);
+    const current = openParty(partyId, setView, handleShow, (added) =>
+      handleLog.current(added),
+    );
     connection.current = current;
     return () => current.close();
   }, [partyId]);
@@ -168,6 +179,9 @@ export function PartyPage({ partyId }: { partyId: string }) {
       setPropertiesRequest((count) => count + 1);
     },
     stopFollowing,
+    rollingIds: throws.rollingIds,
+    isDiceAnimated: throws.isAnimated,
+    setIsDiceAnimated: throws.changeIsAnimated,
   };
 
   return (
@@ -286,6 +300,16 @@ export function PartyPage({ partyId }: { partyId: string }) {
             )}
           </div>
         </main>
+
+        {throws.current && (
+          <DiceOverlay
+            key={throws.current.id}
+            diceThrow={throws.current}
+            hasNext={throws.hasNext}
+            onStop={throws.stop}
+            onEnd={throws.end}
+          />
+        )}
 
         {view.error && (
           <div className={styles.error} role="alert">

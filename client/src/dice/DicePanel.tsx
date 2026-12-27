@@ -1,57 +1,14 @@
 import { useState } from 'react';
-import { diceSides, type LogEntry } from '@dnd/shared';
+import { diceSides } from '@dnd/shared';
 import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
+import panelStyles from '../SidePanel.module.css';
 import styles from './DicePanel.module.css';
-
-const withSign = (value: number) => (value < 0 ? `−${-value}` : `+${value}`);
-
-function describe(entry: LogEntry) {
-  switch (entry.kind) {
-    case 'roll': {
-      const { count, sides, modifier } = entry.dice;
-      const total = entry.results.reduce((sum, value) => sum + value, modifier);
-      const details = count > 1 || modifier !== 0;
-      return (
-        <>
-          {count}к{sides}
-          {modifier !== 0 && withSign(modifier)}: <strong>{total}</strong>
-          {details && (
-            <small>
-              {' '}
-              ({entry.results.join(' + ')}
-              {modifier !== 0 && `, ${withSign(modifier)}`})
-            </small>
-          )}
-        </>
-      );
-    }
-    case 'initiative':
-      return (
-        <>
-          {entry.characterName}, инициатива:{' '}
-          <strong>{entry.result + entry.bonus}</strong>
-          {entry.bonus !== 0 && (
-            <small>
-              {' '}
-              ({entry.result}, {withSign(entry.bonus)})
-            </small>
-          )}
-        </>
-      );
-    case 'hp':
-      return (
-        <>
-          {entry.characterName}: {withSign(-entry.amount)} HP, осталось{' '}
-          <strong>{entry.hp}</strong>
-          {entry.tempHp > 0 && ` и ${entry.tempHp} временных`}
-        </>
-      );
-  }
-}
+import { LogText } from './LogText.tsx';
 
 export function DicePanel() {
-  const { state, act } = useParty();
+  const { state, act, rollingIds, isDiceAnimated, setIsDiceAnimated } =
+    useParty();
   const [count, setCount] = useState('1');
   const [modifier, setModifier] = useState('0');
 
@@ -96,6 +53,14 @@ export function DicePanel() {
             </button>
           ))}
         </div>
+        <label className={panelStyles.check}>
+          <input
+            type="checkbox"
+            checked={isDiceAnimated}
+            onChange={(event) => setIsDiceAnimated(event.target.checked)}
+          />
+          Показывать, как катятся кубики
+        </label>
       </section>
       <section>
         <h3>Журнал</h3>
@@ -110,7 +75,13 @@ export function DicePanel() {
                 })}{' '}
                 {entry.author}
               </small>
-              <span>{describe(entry)}</span>
+              <span>
+                {rollingIds.has(entry.id) ? (
+                  'Кубики катятся…'
+                ) : (
+                  <LogText entry={entry} />
+                )}
+              </span>
             </li>
           ))}
         </ol>

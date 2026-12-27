@@ -29,6 +29,9 @@ export type PartyContextValue = {
   propertiesRequest: number;
   showProperties: (id: string) => void;
   stopFollowing: () => void;
+  rollingIds: ReadonlySet<number>;
+  isDiceAnimated: boolean;
+  setIsDiceAnimated: (value: boolean) => void;
 };
 
 export const PartyContext = createContext<PartyContextValue | null>(null);

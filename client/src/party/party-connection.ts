@@ -6,8 +6,10 @@ import {
   type ClientToServerEvents,
   type ConnectedUser,
   type Live,
+  type LogEntry,
   type Member,
   type Party,
+  type PartyState,
   type ServerToClientEvents,
 } from '@dnd/shared';
 import { io, type Socket } from 'socket.io-client';
@@ -60,6 +62,7 @@ export function openParty(
   partyId: string,
   onChange: (view: PartyView) => void,
   onShow: (sheetId: string) => void,
+  onLog: (added: LogEntry[]) => void,
 ) {
   const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
     forceNew: true,
@@ -71,6 +74,13 @@ export function openParty(
   const update = (changes: Partial<PartyView>) => {
     view = { ...view, ...changes };
     onChange(view);
+  };
+
+  const updateState = (rev: number, before: PartyState, state: PartyState) => {
+    update({ party: { rev, state } });
+    const lastId = before.log.at(-1)?.id ?? 0;
+    const added = state.log.filter(({ id }) => id > lastId);
+    if (added.length > 0) onLog(added);
   };
 
   const flushLive = () => {
@@ -130,14 +140,14 @@ export function openParty(
     if (!party || rev <= party.rev) return;
     if (rev !== party.rev + 1) return join();
     const state = applyAction(party.state, action, { author, time });
-    update({ party: { rev, state } });
+    updateState(rev, party.state, state);
   });
 
   socket.on('changes', (rev, changes) => {
     const { party } = view;
     if (!party || rev <= party.rev) return;
     if (rev !== party.rev + 1) return join();
-    update({ party: { rev, state: { ...party.state, ...changes } } });
+    updateState(rev, party.state, { ...party.state, ...changes });
   });
 
   const act: SendAction = (action, onSettled) => {
