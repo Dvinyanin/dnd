@@ -53,11 +53,12 @@ jobs:
       - name: Update the server
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          ADMIN_PASSWORD_HASH: ${{ secrets.ADMIN_PASSWORD_HASH }}
         run: |
           umask 077
           mkdir -p ~/.ssh
           echo "$DEPLOY_KEY" | tr -d '\r' > ~/.ssh/deploy
           echo "$HOST $HOST_KEY" > ~/.ssh/known_hosts
-          ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 "root@$HOST" "$GITHUB_SHA"
+          echo "$ADMIN_PASSWORD_HASH" | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 "root@$HOST" "$GITHUB_SHA"
       - name: Check the site
         run: curl -fsS --retry 10 --retry-delay 3 --retry-all-errors "https://$HOST/api/health"

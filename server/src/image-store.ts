@@ -77,7 +77,9 @@ export function createImageStore(
   const insert = db.prepare(
     'INSERT INTO images (id, party_id, type, size, created_at) VALUES (?, ?, ?, ?, ?)',
   );
-  const select = db.prepare('SELECT type, size FROM images WHERE id = ?');
+  const select = db.prepare(
+    'SELECT party_id, type, size FROM images WHERE id = ?',
+  );
   const selectOlder = db.prepare('SELECT id FROM images WHERE created_at <= ?');
   const remove = db.prepare('DELETE FROM images WHERE id = ?');
   const sumAll = db.prepare(
@@ -139,6 +141,7 @@ export function createImageStore(
       const row = select.get(id);
       if (!row) return null;
       return {
+        partyId: String(row.party_id),
         type: String(row.type),
         size: Number(row.size),
         stream: () => createReadStream(pathOf(id)),

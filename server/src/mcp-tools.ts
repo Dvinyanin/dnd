@@ -36,16 +36,23 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { checkPlan } from './check-plan.ts';
 import type { ImageStore } from './image-store.ts';
+import type { MemberStore } from './member-store.ts';
 import type { PartyStore } from './party-store.ts';
 import type { Realtime } from './realtime.ts';
+import type { UploadTickets } from './upload-tickets.ts';
 
-const agent = { id: 'mcp-agent', name: 'Агент' };
+export type AgentAccess = {
+  partyId: string;
+  userId: string;
+  origin: string;
+};
 
 const errorTexts: Record<ActionErrorCode, string> = {
   invalid: 'This change is not possible. Nothing was changed.',
   'not-found':
     'Some id does not exist (someone may have deleted it), or there is no combat. Nothing was changed. Call get_party for the current state.',
   limit: 'The party is full: delete something first.',
+  forbidden: 'Only a game master can do this. Nothing was changed.',
 };
 
 const createId = () => randomBytes(12).toString('hex');
@@ -136,7 +143,7 @@ function toDrawing(input: z.infer<typeof drawingInputSchema>): Drawing {
 }
 
 function summarize({ notes: text, ...character }: Character) {
-  const { id, name, role: side, place, ...rest } = character;
+  const { id, name, role: side, place, playerId, ...rest } = character;
   const stats = {
     hp: rest.hp,
     maxHp: rest.maxHp,
@@ -146,7 +153,15 @@ function summarize({ notes: text, ...character }: Character) {
     sizeFeet: rest.sizeFeet,
     conditions: rest.conditions,
   };
-  return { id, name, role: side, ...stats, place, hasNotes: text !== '' };
+  return {
+    id,
+    name,
+    role: side,
+    ...stats,
+    place,
+    playerId: playerId ?? null,
+    hasNotes: text !== '',
+  };
 }
 
 function summarizeCombat({ combat, characters }: PartyState) {
@@ -170,11 +185,15 @@ const monsterTypes = [...new Set(bestiary.map(({ type }) => type))];
 
 export function registerTools(
   server: McpServer,
-  partyId: string,
+  { partyId, userId, origin }: AgentAccess,
   parties: PartyStore,
   images: ImageStore,
+  members: MemberStore,
+  tickets: UploadTickets,
   realtime: Realtime,
 ) {
+  const agent = { userId, name: 'Агент', isMaster: true };
+
   const getState = () => {
     const party = parties.get(partyId);
     if (!party) throw new ActionError('not-found');
@@ -224,18 +243,22 @@ export function registerTools(
   tool(
     'get_party',
     'read',
-    'The whole party in short: the tree of directories and sheets, characters, templates, the combat and the latest log entries.',
+    'The whole party in short: the people in it, the tree of directories and sheets (open means that players see the sheet), characters, templates, the combat and the latest log entries.',
     {},
     () => {
       const state = getState();
       return {
         name: state.name,
-        nodes: state.nodes.map(({ id, parentId, kind, name, map }) => ({
+        members: members
+          .getAll(partyId)
+          .map(({ id, name, isMaster }) => ({ id, name, isMaster })),
+        nodes: state.nodes.map(({ id, parentId, kind, name, map, open }) => ({
           id,
           parentId,
           kind,
           name,
           ...(kind === 'sheet' && {
+            open: open ?? false,
             map: map ? (map.plan ? 'plan' : 'image') : null,
           }),
         })),
@@ -303,7 +326,7 @@ export function registerTools(
   tool(
     'update_sheet',
     'change',
-    'Renames a sheet or a directory, or moves it to another directory.',
+    'Renames a sheet or a directory, moves it to another directory, opens a sheet for players or closes it.',
     {
       id: idSchema,
       name: nameSchema.optional(),
@@ -311,13 +334,18 @@ export function registerTools(
         .nullable()
         .optional()
         .describe('A directory, or null for the root'),
+      open: z
+        .boolean()
+        .optional()
+        .describe('Whether players see the sheet. Not for directories'),
     },
-    ({ id, name, parentId }) => {
+    ({ id, name, parentId, open }) => {
       const actions: Action[] = [];
       if (name !== undefined) actions.push({ type: 'node.rename', id, name });
       if (parentId !== undefined) {
         actions.push({ type: 'node.move', id, parentId, beforeId: null });
       }
+      if (open !== undefined) actions.push({ type: 'node.setOpen', id, open });
       act(...actions);
     },
   );
@@ -358,9 +386,17 @@ export function registerTools(
   );
 
   tool(
+    'prepare_image_upload',
+    'read',
+    'Returns an address for uploading map images, valid for 10 minutes. Send a file (PNG, JPEG or WebP, up to 20 MB) as the body of a POST request with its Content-Type: the answer has the id of the image for set_map_image. Keep the address secret.',
+    {},
+    () => ({ address: `${origin}/api/uploads/${tickets.create(partyId)}` }),
+  );
+
+  tool(
     'set_map_image',
     'delete',
-    'Puts an uploaded image on a sheet as its map. First send the file (PNG, JPEG or WebP, up to 20 MB) as the body of a POST request with its Content-Type to the address of this MCP endpoint with /images instead of /mcp at the end: the answer has the id of the image. Do this before placing characters, because the grid moves with the scale. Drawings and tokens stay.',
+    'Puts an uploaded image on a sheet as its map. First upload the file to the address from prepare_image_upload. Do this before placing characters, because the grid moves with the scale. Drawings and tokens stay.',
     {
       sheetId: idSchema,
       imageId: mapImageSchema.shape.id,
@@ -387,7 +423,7 @@ export function registerTools(
           'This sheet already has a map. Nothing was changed. Use another sheet, or ask the user and pass replaceMap.',
         );
       }
-      if (!images.get(imageId)) {
+      if (images.get(imageId)?.partyId !== partyId) {
         throw new Error(
           'There is no image with this id. Nothing was changed. Upload the file first.',
         );
@@ -673,6 +709,24 @@ export function registerTools(
   );
 
   tool(
+    'assign_characters',
+    'change',
+    'Gives characters to a player, who can then move them and change their hit points, conditions and notes, or takes them back. Assigned characters are visible to all players.',
+    {
+      ids: idsSchema,
+      playerId: idSchema
+        .nullable()
+        .describe('An id from members of get_party, or null'),
+    },
+    ({ ids, playerId }) => {
+      if (playerId && !members.get(partyId, playerId)) {
+        throw new ActionError('not-found');
+      }
+      act({ type: 'character.assign', ids, playerId });
+    },
+  );
+
+  tool(
     'create_template',
     'change',
     'Saves a template to the library, from which new numbered characters are created.',
@@ -795,10 +849,10 @@ export function registerTools(
   tool(
     'show_sheet',
     'change',
-    'Opens a sheet on the screens of everyone who has the party open.',
+    'Opens a sheet on the screens of everyone who has the party open. A closed sheet becomes open for players.',
     { sheetId: idSchema },
     ({ sheetId }) => {
-      realtime.show(partyId, findSheet(getState(), sheetId).id);
+      realtime.show(partyId, agent, sheetId);
     },
   );
 }

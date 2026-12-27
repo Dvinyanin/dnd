@@ -2,16 +2,11 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
-import {
-  type Action,
-  type ClientToServerEvents,
-  type PartyState,
-  type ServerToClientEvents,
-} from '@dnd/shared';
-import { io, type Socket } from 'socket.io-client';
+import type { Action, PartyState } from '@dnd/shared';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ZipFile } from 'yazl';
 import { createApp } from './app.ts';
+import { openSocket, signInAsSystem, systemUser } from './test-users.ts';
 
 const imageLimits = { fileBytes: 1000, partyBytes: 1500, totalBytes: 4000 };
 
@@ -21,11 +16,13 @@ const png = (size: number) =>
 let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
 let address: string;
+let cookie: string;
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'dnd-archive-'));
-  app = await createApp({ dataDir, imageLimits });
+  app = await createApp({ dataDir, imageLimits, systemUser });
   address = await app.listen({ host: '127.0.0.1', port: 0 });
+  ({ cookie } = await signInAsSystem(address));
 });
 
 afterEach(async () => {
@@ -37,17 +34,14 @@ async function changeParty(
   partyId: string,
   actions: Action[] = [],
 ): Promise<PartyState> {
-  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(
-    address,
-    { forceNew: true },
-  );
+  const socket = openSocket(address, cookie);
   try {
-    const user = { id: 'user-0001', name: 'Ann' };
-    await socket.emitWithAck('join', partyId, user);
+    const clientId = 'client-0001';
+    await socket.emitWithAck('join', partyId, clientId);
     for (const action of actions) {
       expect(await socket.emitWithAck('act', action)).toEqual({ ok: true });
     }
-    const joined = await socket.emitWithAck('join', partyId, user);
+    const joined = await socket.emitWithAck('join', partyId, clientId);
     if (!joined.ok) throw new Error(joined.error);
     return joined.party.state;
   } finally {
@@ -59,13 +53,14 @@ async function createParty(name: string, imageSize: number) {
   const created = await app.inject({
     method: 'POST',
     url: '/api/parties',
+    headers: { cookie },
     payload: { name },
   });
   const partyId = created.json<{ id: string }>().id;
   const uploaded = await app.inject({
     method: 'POST',
     url: `/api/parties/${partyId}/images`,
-    headers: { 'Content-Type': 'image/png' },
+    headers: { cookie, 'Content-Type': 'image/png' },
     payload: png(imageSize),
   });
   const image = { ...uploaded.json<{ id: string }>(), width: 10, height: 10 };
@@ -79,13 +74,16 @@ async function createParty(name: string, imageSize: number) {
 }
 
 const exportParty = (partyId: string) =>
-  app.inject(`/api/parties/${partyId}/export`);
+  app.inject({
+    url: `/api/parties/${partyId}/export`,
+    headers: { cookie },
+  });
 
 const importParty = (payload: Buffer) =>
   app.inject({
     method: 'POST',
     url: '/api/parties/import',
-    headers: { 'Content-Type': 'application/zip' },
+    headers: { cookie, 'Content-Type': 'application/zip' },
     payload,
   });
 
@@ -117,7 +115,10 @@ test('an exported party is imported as a new one with its own images', async () 
   expect(
     JSON.parse(JSON.stringify(copy).replaceAll(newImageId, imageId)),
   ).toEqual(state);
-  const image = await app.inject(`/api/images/${newImageId}`);
+  const image = await app.inject({
+    url: `/api/images/${newImageId}`,
+    headers: { cookie },
+  });
   expect(image.rawPayload).toEqual(png(700));
   expect(await readdir(dataDir)).not.toContain('import.part');
 });

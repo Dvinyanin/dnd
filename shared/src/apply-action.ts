@@ -16,7 +16,12 @@ import {
 } from './drawing.ts';
 import { maxLogEntries, type LogEvent } from './log.ts';
 import { defaultGrid, defaultWidthFeet, type SheetMap } from './map.ts';
-import { isInside, type PartyState, type TreeNode } from './party.ts';
+import {
+  isInside,
+  isSeenByPlayers,
+  type PartyState,
+  type TreeNode,
+} from './party.ts';
 
 export const maxNodes = 2000;
 
@@ -141,6 +146,9 @@ function addToLog(
   return { ...state, log: [...state.log, ...entries].slice(-maxLogEntries) };
 }
 
+const getLogVisibility = (state: PartyState, character: Character) =>
+  isSeenByPlayers(state, character) ? { isPublic: true as const } : {};
+
 export function applyAction(
   state: PartyState,
   action: PartyAction,
@@ -197,6 +205,12 @@ export function applyAction(
             : character,
         ),
       };
+    }
+
+    case 'node.setOpen': {
+      const { open, ...sheet } = findSheet(state, action.id);
+      void open;
+      return replaceNode(state, action.open ? { ...sheet, open: true } : sheet);
     }
 
     case 'map.setImage':
@@ -324,12 +338,13 @@ export function applyAction(
       const changed = new Set(action.ids);
       const events = next.characters
         .filter((character) => changed.has(character.id))
-        .map(({ name, hp, tempHp }): LogEvent => ({
+        .map((character): LogEvent => ({
           kind: 'hp',
-          characterName: name,
+          characterName: character.name,
           amount: action.amount,
-          hp,
-          tempHp,
+          hp: character.hp,
+          tempHp: character.tempHp,
+          ...getLogVisibility(next, character),
         }));
       return addToLog(next, events, context);
     }
@@ -343,6 +358,12 @@ export function applyAction(
         combat: combat && removeParticipants(combat, characters, deleted),
       };
     }
+
+    case 'character.assign':
+      return updateCharacters(state, action.ids, ({ playerId, ...rest }) => {
+        void playerId;
+        return action.playerId ? { ...rest, playerId: action.playerId } : rest;
+      });
 
     case 'template.create':
       checkNewId(templates, action.template.id);
@@ -405,7 +426,13 @@ export function applyAction(
       const next = updateCharacters(state, [...results.keys()], (character) => {
         const result = results.get(character.id)?.result ?? 0;
         const { name, initiativeBonus: bonus } = character;
-        events.push({ kind: 'initiative', characterName: name, result, bonus });
+        events.push({
+          kind: 'initiative',
+          characterName: name,
+          result,
+          bonus,
+          ...getLogVisibility(state, character),
+        });
         return { ...character, initiative: result + bonus };
       });
       return addToLog(

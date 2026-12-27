@@ -11,6 +11,7 @@ export type TreeNode = {
   parentId: string | null;
   kind: TreeNodeKind;
   name: string;
+  open?: true;
   map?: SheetMap;
   drawings?: Drawing[];
 };
@@ -55,6 +56,17 @@ export function restorePartyState(
         : node,
     ),
   };
+}
+
+export const getOpenSheetIds = (nodes: TreeNode[]): ReadonlySet<string> =>
+  new Set(nodes.filter(({ open }) => open).map(({ id }) => id));
+
+export function isSeenByPlayers(
+  { nodes }: PartyState,
+  { place, playerId }: Character,
+): boolean {
+  if (playerId) return true;
+  return nodes.some(({ id, open }) => id === place?.sheetId && open);
 }
 
 export function getUsedImageIds(state: PartyState): string[] {

@@ -6,6 +6,7 @@ import {
   type ClientToServerEvents,
   type ConnectedUser,
   type Live,
+  type Member,
   type Party,
   type ServerToClientEvents,
 } from '@dnd/shared';
@@ -18,6 +19,7 @@ export type ActionError =
 export type PartyView = {
   status: 'connecting' | 'online' | 'not-found';
   party: Party | null;
+  members: Member[];
   users: ConnectedUser[];
   lives: Record<string, Live>;
   error: ActionError | null;
@@ -32,6 +34,7 @@ export const selfId = createId();
 export const initialView: PartyView = {
   status: 'connecting',
   party: null,
+  members: [],
   users: [],
   lives: {},
   error: null,
@@ -54,7 +57,6 @@ async function reloadIfOutdated() {
 
 export function openParty(
   partyId: string,
-  userName: string,
   onChange: (view: PartyView) => void,
   onShow: (sheetId: string) => void,
 ) {
@@ -76,9 +78,10 @@ export function openParty(
   };
 
   const join = () => {
-    socket.emit('join', partyId, { id: selfId, name: userName }, (result) => {
+    socket.emit('join', partyId, selfId, (result) => {
       if (result.ok) {
-        update({ status: 'online', party: result.party, error: null });
+        const { party, members } = result;
+        update({ status: 'online', party, members, error: null });
         flushLive();
       } else {
         update({ status: 'not-found' });
@@ -92,11 +95,20 @@ export function openParty(
     join();
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
     if (view.status === 'online') {
       update({ status: 'connecting', users: [], lives: {} });
     }
+    if (reason === 'io server disconnect') socket.connect();
   });
+
+  socket.on('connect_error', ({ message }) => {
+    if (message === 'unauthorized') location.reload();
+  });
+
+  socket.on('refresh', join);
+
+  socket.on('members', (members) => update({ members }));
 
   socket.on('users', (users) => {
     const online = new Set(users.map((user) => user.id));
@@ -116,11 +128,15 @@ export function openParty(
     const { party } = view;
     if (!party || rev <= party.rev) return;
     if (rev !== party.rev + 1) return join();
-    const state = applyAction(party.state, action, {
-      author: author.name,
-      time,
-    });
+    const state = applyAction(party.state, action, { author, time });
     update({ party: { rev, state } });
+  });
+
+  socket.on('changes', (rev, changes) => {
+    const { party } = view;
+    if (!party || rev <= party.rev) return;
+    if (rev !== party.rev + 1) return join();
+    update({ party: { rev, state: { ...party.state, ...changes } } });
   });
 
   const act: SendAction = (action, onSettled) => {

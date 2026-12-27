@@ -6,14 +6,14 @@ This file provides guidance to AI coding agents when working with code in this r
 
 A web app for playing Dungeons & Dragons: it shows battle maps and helps run combat. Several people can open the same party and see each other's changes live.
 
-Working now: a party by link, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it. The "Design" section also describes what is not built yet: player roles.
+Working now: accounts by invitation, owners, game masters and players of a party, the tree of directories and sheets, live synchronization, a map image with a grid, characters with tokens and a library of templates, a bestiary, combat, dice with a shared log, ruler, shapes and labels, follow mode, an MCP endpoint for agents with maps drawn from rooms, walls and doors, saving a party to a file and loading it.
 
 ## Commands
 
 Node 24 or newer. Run everything from the repository root.
 
 - `npm run dev`: server on port 3000 and the Vite client on port 5173, which proxies `/api` and `/socket.io` to the server.
-- `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default), `DATA_DIR` the data folder (`data/`).
+- `npm run build`, then `npm start`: the server also serves the built client. `HOST` and `PORT` change the address (`localhost:3000` by default), `DATA_DIR` the data folder (`data/`). `ADMIN_LOGIN` (`admin` by default) and `ADMIN_PASSWORD` set the system user; `ADMIN_PASSWORD_HASH` (made by `npm run hash-password`) replaces the password where it must not be stored in plain text. Without them the first start creates `admin` and prints a random password.
 - `npm run typecheck`, `npm run lint`, `npm run format:check` (`npm run format` fixes formatting).
 - `npm test`: all tests. One file: `npm test -- server/src/app.test.ts`; one test: add `-t "part of the name"`.
 - Add a dependency to a package with `npm i <name> -w client` (or `server`, `shared`).
@@ -57,6 +57,8 @@ How the packages fit together:
 
 - A change to a party is an `Action`: its schema is in `shared/src/actions.ts`, its effect in `applyAction`. The server validates and applies it, saves the party, raises its revision and broadcasts the action; the client applies the same function to its copy and rejoins if it missed a revision. Clients don't apply their own actions before the server confirms them.
 - Random results come only from the server: `rollAction` in `shared/src/actions.ts` turns a client action (a dice roll, initiative) into a `PartyAction` with the results before it is applied and broadcast. `applyAction` must stay deterministic: the author and time come in its context.
+- Roles: `canAct` and `getPlayerState` in `shared/src/access.ts` decide what a player may do and see. The server checks `canAct` for every action. Masters get actions as they are. Players get the same action when applying it to their filtered state gives the right result, otherwise a `changes` event with the changed parts of the filtered state (`getPlayerChanges`). A new field with something players must not see has to be filtered in `getPlayerState`, a new action that players may do has to be allowed in `canAct`: everything else is forbidden to them.
+- Accounts: `server/src/account-store.ts` (users, sessions), `server/src/member-store.ts` (members of parties, invitations, agent keys), `server/src/account-routes.ts`. Every route under `/api/` needs a session unless it has `isPublic` in its config, and a route of a party calls `getMember` with the needed role. Tokens are stored as hashes. After changing members call `realtime.updateMembers`, or open pages keep their old rights.
 - What isn't saved (open sheet, visible area, who follows whom, a token being dragged, the ruler) is the user's `Live` state (`shared/src/live.ts`), sent in the `live` event without a revision. "Show to everyone" is the `show` event.
 - A new field in the party state needs a default in `restorePartyState` (`shared/src/party.ts`), because saved parties don't have it.
 - `client/src/party/party-connection.ts` keeps the client's copy of the party. A new kind of change needs an action, its case in `applyAction` and the interface, but no new events.
@@ -65,7 +67,7 @@ How the packages fit together:
 - A party is saved to a zip (`party.json` and `images/`) and loaded from it as a new party: `shared/src/party-file.ts` checks the state, `server/src/party-archive.ts` reads and writes the zip as streams, because memory is limited. A new field in the party state must be added to the schema in `party-file.ts`, or files with it are rejected. One import runs at a time.
 - The map camera (`client/src/map/camera.ts`) stores zoom as the image width in screen pixels, so changing the width in feet moves the grid but not the picture. Everything drawn on the map uses feet.
 - The map of a sheet is either an uploaded image or a plan (`shared/src/plan.ts`): areas, walls and doors in feet, drawn by `client/src/map/PlanShape.tsx`. Check `map.plan` or `map.image` before using one of them.
-- MCP is `/api/parties/:partyId/mcp`, without sessions: `server/src/mcp.ts` creates a server for each request, `server/src/mcp-tools.ts` holds the tools. They change the party through `act` from `server/src/realtime.ts`, the same function the sockets use; several actions in one `act` are applied all or none. Files don't go through MCP: an agent uploads a map image over HTTP and passes its id to `set_map_image`.
+- MCP is `/api/parties/:partyId/mcp`, without sessions: `server/src/mcp.ts` creates a server for each request, `server/src/mcp-tools.ts` holds the tools. They change the party through `act` from `server/src/realtime.ts`, the same function the sockets use; several actions in one `act` are applied all or none. Files don't go through MCP: `prepare_image_upload` gives an agent a temporary address (`server/src/upload-tickets.ts`), and the id of the uploaded image goes to `set_map_image`.
 - Socket.IO events are typed in `shared/src/protocol.ts`; both the server and the client take their socket types from there.
 - Only the client is built. Node runs the server's `.ts` files directly, and `shared` exports its source, so imports need the `.ts` extension and syntax that Node can't strip (enums, parameter properties) is not allowed.
 - `createApp` in `server/src/app.ts` builds the server without starting it: tests run it on a random port with real clients.
@@ -75,6 +77,7 @@ How the packages fit together:
 
 A push to `master` that passes the checks is deployed to https://dndtavern.duckdns.org (`.github/workflows/ci.yml`): GitHub builds the image, pushes it to `ghcr.io/dvinyanin/dnd` tagged with the commit hash, and passes the hash over SSH to `/opt/dnd/deploy.sh` on the server. If the new version doesn't become healthy, the script returns the previous one.
 
+- The system user of the live site is `admin`. The hash of its password is in the GitHub secret `ADMIN_PASSWORD_HASH`: a deploy passes it through stdin to `deploy.sh`, which writes it to `/opt/dnd/app.env`. Without the secret the file stays as it is. A new hash signs the system user out everywhere.
 - The SSH key in the `DEPLOY_KEY` secret can only run that script.
 - The files in `deploy/` are not updated by a deploy: after changing them, copy them to `/opt/dnd` by hand.
 - Parties and images are stored in the `dnd_app-data` Docker volume. There are no backups yet.
@@ -116,8 +119,13 @@ A push to `master` that passes the checks is deployed to https://dndtavern.duckd
 
 ### Access
 
-- For now anyone with the party link has full game master rights.
-- When player roles are added, the server must not send players hidden data (hidden tokens, exact hit points, areas under fog): hiding it only when drawing leaves it visible in the browser's developer tools.
+- An account needs an invitation. Any user can create one to the site, only the owner of a party to that party; a new person registers with the same link. A link works once and for 7 days. The system user from the environment always exists and owns the parties made before accounts.
+- The creator of a party is its owner and, by default, a game master. Only the owner invites people, removes them and changes who is a game master, there can be several. The owner can stop being a game master and return.
+- A game master sees and changes everything in the party.
+- A player sees only open sheets; a new sheet is closed. On an open sheet everything is visible, including exact hit points and notes of opponents (user decision).
+- A player controls the characters assigned to them (`playerId`): moves them between open sheets, changes hit points, conditions and notes. Players also roll dice and use the ruler. Combat, drawings and maps belong to game masters.
+- Assigned characters are visible to all players, but without a place if they stand on a closed sheet.
+- The server must not send players hidden data: hiding it only when drawing leaves it visible in the browser's developer tools.
 
 ### Combat
 
@@ -129,11 +137,10 @@ A game master's assistant, not a rules engine: initiative, turns, hit points (te
 
 The server exposes an MCP endpoint, so that an agent can create opponents, run combat and build maps from a description of rooms, walls and doors. Its tools call the same actions as the interface: keep the logic in the actions, not in the client. A new action that a game master would ask an agent to do needs a tool too.
 
-The party id in the address is the only access check, the same as for the link. Everything an agent does is written to the log as «Агент».
+Access is a key in the `Authorization: Bearer` header. A game master creates it in the "Agent" panel; it works for one party and only while they are its game master. Everything an agent does is written to the log as «Агент».
 
 ## Order of work
 
 1. Character sheets.
-2. Player roles and permissions.
 
 Postponed: undo, fog of war (a sheet per room partly replaces it) and a built-in map editor.

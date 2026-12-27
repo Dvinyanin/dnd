@@ -34,6 +34,7 @@ export const actionSchema = z.discriminatedUnion('type', [
     beforeId: idSchema.nullable(),
   }),
   action('node.delete', { id: idSchema }),
+  action('node.setOpen', { id: idSchema, open: z.boolean() }),
 
   action('map.setImage', { id: idSchema, image: mapImageSchema }),
   action('map.setPlan', {
@@ -89,6 +90,10 @@ export const actionSchema = z.discriminatedUnion('type', [
     amount: z.int().min(-9999).max(9999),
   }),
   action('character.delete', { ids: idsSchema }),
+  action('character.assign', {
+    ids: idsSchema,
+    playerId: idSchema.nullable(),
+  }),
 
   action('template.create', { template: templateSchema }),
   action('template.delete', { id: idSchema }),

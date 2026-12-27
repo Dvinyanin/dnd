@@ -1,0 +1,45 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.form input {
+  color: var(--text);
+}
+
+.form small {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--error);
+}
+
+.switch {
+  color: var(--muted);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 10px;
+}
+
+.section h2 {
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.section form {
+  width: 100%;
+}

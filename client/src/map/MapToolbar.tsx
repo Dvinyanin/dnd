@@ -1,8 +1,11 @@
 import styles from './MapToolbar.module.css';
 import { tools, type Tool } from './tools.ts';
 
+const viewTools: Tool[] = ['pointer', 'marquee', 'ruler'];
+
 type MapToolbarProps = {
   tool: Tool;
+  canDraw: boolean;
   color: string;
   canDelete: boolean;
   hasDrawings: boolean;
@@ -14,6 +17,7 @@ type MapToolbarProps = {
 
 export function MapToolbar({
   tool,
+  canDraw,
   color,
   canDelete,
   hasDrawings,
@@ -24,7 +28,7 @@ export function MapToolbar({
 }: MapToolbarProps) {
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Инструменты">
-      {(Object.keys(tools) as Tool[]).map((name) => (
+      {(canDraw ? (Object.keys(tools) as Tool[]) : viewTools).map((name) => (
         <button
           key={name}
           aria-pressed={name === tool}
@@ -33,14 +37,18 @@ export function MapToolbar({
           {tools[name]}
         </button>
       ))}
-      <input
-        type="color"
-        aria-label="Цвет рисунков"
-        value={color}
-        onChange={(event) => onColorChange(event.target.value)}
-      />
-      {canDelete && <button onClick={onDelete}>Стереть выбранное</button>}
-      {hasDrawings && <button onClick={onClear}>Стереть всё</button>}
+      {canDraw && (
+        <input
+          type="color"
+          aria-label="Цвет рисунков"
+          value={color}
+          onChange={(event) => onColorChange(event.target.value)}
+        />
+      )}
+      {canDraw && canDelete && (
+        <button onClick={onDelete}>Стереть выбранное</button>
+      )}
+      {canDraw && hasDrawings && <button onClick={onClear}>Стереть всё</button>}
     </div>
   );
 }

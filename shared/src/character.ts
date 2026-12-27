@@ -35,10 +35,11 @@ export const characterSchema = z.strictObject({
   locked: z.boolean(),
   place: placeSchema.nullable(),
   groupId: idSchema.optional(),
+  playerId: idSchema.optional(),
 });
 
 export const characterChangesSchema = characterSchema
-  .omit({ id: true, place: true, groupId: true })
+  .omit({ id: true, place: true, groupId: true, playerId: true })
   .partial();
 
 export const templateSchema = z.strictObject({ id: idSchema, ...profileShape });

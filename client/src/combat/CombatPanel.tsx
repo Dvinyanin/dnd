@@ -12,11 +12,21 @@ type DropTarget = { id: string; after: boolean };
 const getIds = (characters: Character[]) => characters.map(({ id }) => id);
 
 export function CombatPanel() {
-  const { state, sheetId, selectedIds, act, select } = useParty();
+  const { state, sheetId, selectedIds, isMaster, canControl, act, select } =
+    useParty();
   const { combat, characters } = state;
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
   const here = characters.filter(({ place }) => place?.sheetId === sheetId);
+
+  if (!combat && !isMaster) {
+    return (
+      <section>
+        <h3>Бой</h3>
+        <p>Сейчас боя нет. Начинает его мастер.</p>
+      </section>
+    );
+  }
 
   if (!combat) {
     const chosen = here.filter(({ id }) => selectedIds.has(id));
@@ -107,10 +117,10 @@ export function CombatPanel() {
     <>
       <section>
         <h3>{combat.round === 0 ? 'Подготовка' : `Раунд ${combat.round}`}</h3>
-        {combat.round === 0 && (
+        {isMaster && combat.round === 0 && (
           <p>Впишите инициативу или бросьте её за тех, у кого пусто.</p>
         )}
-        {withoutInitiative.length > 0 && (
+        {isMaster && withoutInitiative.length > 0 && (
           <button
             onClick={() =>
               act({
@@ -122,22 +132,27 @@ export function CombatPanel() {
             Бросить инициативу ({withoutInitiative.length})
           </button>
         )}
-        <div className={styles.turn}>
-          {combat.round > 0 && (
+        {!isMaster && combat.round > 0 && !combat.currentId && (
+          <p>Ходит кто-то, кого вы не видите.</p>
+        )}
+        {isMaster && (
+          <div className={styles.turn}>
+            {combat.round > 0 && (
+              <button
+                aria-label="Предыдущий ход"
+                onClick={() => act({ type: 'combat.turn', step: -1 })}
+              >
+                ←
+              </button>
+            )}
             <button
-              aria-label="Предыдущий ход"
-              onClick={() => act({ type: 'combat.turn', step: -1 })}
+              className={styles.next}
+              onClick={() => act({ type: 'combat.turn', step: 1 })}
             >
-              ←
+              {combat.round === 0 ? 'Первый ход' : 'Следующий ход'}
             </button>
-          )}
-          <button
-            className={styles.next}
-            onClick={() => act({ type: 'combat.turn', step: 1 })}
-          >
-            {combat.round === 0 ? 'Первый ход' : 'Следующий ход'}
-          </button>
-        </div>
+          </div>
+        )}
         <ol className={styles.order} aria-label="Порядок ходов">
           {order.map((character) => (
             <li
@@ -155,18 +170,21 @@ export function CombatPanel() {
               onDragOver={(event) => handleDragOver(event, character.id)}
               onDrop={handleDrop}
             >
-              <span
-                className={styles.grip}
-                draggable
-                title="Перетащите, чтобы изменить очередь"
-                onDragStart={(event) => handleDragStart(event, character.id)}
-                onDragEnd={handleDragEnd}
-              >
-                ⠿
-              </span>
+              {isMaster && (
+                <span
+                  className={styles.grip}
+                  draggable
+                  title="Перетащите, чтобы изменить очередь"
+                  onDragStart={(event) => handleDragStart(event, character.id)}
+                  onDragEnd={handleDragEnd}
+                >
+                  ⠿
+                </span>
+              )}
               <CommitField
                 number
                 hideLabel
+                disabled={!isMaster}
                 label={`Инициатива: ${character.name}`}
                 value={character.initiative?.toString() ?? ''}
                 onCommit={(text) => handleInitiative(character, text)}
@@ -184,38 +202,42 @@ export function CombatPanel() {
                   <small>{character.conditions.join(', ')}</small>
                 )}
               </button>
-              <button
-                className={styles.remove}
-                aria-label={`Убрать «${character.name}» из боя`}
-                onClick={() =>
-                  act({ type: 'combat.remove', ids: [character.id] })
-                }
-              >
-                ✕
-              </button>
+              {isMaster && (
+                <button
+                  className={styles.remove}
+                  aria-label={`Убрать «${character.name}» из боя`}
+                  onClick={() =>
+                    act({ type: 'combat.remove', ids: [character.id] })
+                  }
+                >
+                  ✕
+                </button>
+              )}
             </li>
           ))}
         </ol>
-        {chosenNewcomers.length > 0 && (
+        {isMaster && chosenNewcomers.length > 0 && (
           <button onClick={() => add(chosenNewcomers)}>
             Добавить выделенных ({chosenNewcomers.length})
           </button>
         )}
-        {newcomers.length > 0 && (
+        {isMaster && newcomers.length > 0 && (
           <button onClick={() => add(newcomers)}>
             Добавить всех с листа ({newcomers.length})
           </button>
         )}
       </section>
-      {selected.length > 0 && (
+      {selected.length > 0 && selected.every(canControl) && (
         <section>
           <h3>{selected.map(({ name }) => name).join(', ')}</h3>
           <HpControls ids={selected.map(({ id }) => id)} />
         </section>
       )}
-      <section>
-        <button onClick={handleEnd}>Завершить бой</button>
-      </section>
+      {isMaster && (
+        <section>
+          <button onClick={handleEnd}>Завершить бой</button>
+        </section>
+      )}
     </>
   );
 }

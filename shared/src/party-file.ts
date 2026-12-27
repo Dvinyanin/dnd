@@ -19,6 +19,7 @@ const nodeSchema = z.strictObject({
   parentId: idSchema.nullable(),
   kind: z.enum(['directory', 'sheet']),
   name: nameSchema,
+  open: z.literal(true).optional(),
   map: z
     .union([
       z.strictObject({ ...mapSettings, image: mapImageSchema }),
@@ -54,6 +55,7 @@ const logEntrySchema = z.discriminatedUnion('kind', [
     amount: z.int(),
     hp: z.int(),
     tempHp: z.int(),
+    isPublic: z.literal(true).optional(),
   }),
   z.strictObject({
     ...logEntryShape,
@@ -61,6 +63,7 @@ const logEntrySchema = z.discriminatedUnion('kind', [
     characterName: z.string().max(100),
     result: z.int(),
     bonus: z.int(),
+    isPublic: z.literal(true).optional(),
   }),
 ]);
 
@@ -111,8 +114,8 @@ function isConsistent(state: PartyState): boolean {
     isUnique(getIds(templates)) &&
     isUnique(participants) &&
     hasValidTree(nodes) &&
-    nodes.every(({ kind, map, drawings }) =>
-      kind === 'sheet' ? true : !map && !drawings,
+    nodes.every(({ kind, map, drawings, open }) =>
+      kind === 'sheet' ? true : !map && !drawings && !open,
     ) &&
     characters.every(({ place }) => !place || sheets.has(place.sheetId)) &&
     participants.every((id) => characterIds.has(id)) &&
@@ -120,8 +123,16 @@ function isConsistent(state: PartyState): boolean {
   );
 }
 
+const withoutPlayers = (state: PartyState): PartyState => ({
+  ...state,
+  characters: state.characters.map(({ playerId, ...character }) => {
+    void playerId;
+    return character;
+  }),
+});
+
 export function writePartyFile(state: PartyState): string {
-  return JSON.stringify({ format, version, state });
+  return JSON.stringify({ format, version, state: withoutPlayers(state) });
 }
 
 export function readPartyFile(text: string): PartyState | null {
@@ -130,7 +141,9 @@ export function readPartyFile(text: string): PartyState | null {
     const state = stateSchema.parse(
       restorePartyState(file.state as Partial<PartyState> & { name: string }),
     );
-    return isConsistent(state as PartyState) ? (state as PartyState) : null;
+    return isConsistent(state as PartyState)
+      ? withoutPlayers(state as PartyState)
+      : null;
   } catch {
     return null;
   }

@@ -1,4 +1,4 @@
-export type ActionErrorCode = 'invalid' | 'not-found' | 'limit';
+export type ActionErrorCode = 'invalid' | 'not-found' | 'limit' | 'forbidden';
 
 export class ActionError extends Error {
   readonly code: ActionErrorCode;

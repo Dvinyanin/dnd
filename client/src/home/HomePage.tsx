@@ -1,64 +1,73 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { PartySummary } from '@dnd/shared';
+import { AccountSection } from '../account/AccountSection.tsx';
+import { getErrorText, request, type ApiResult } from '../api.ts';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { NameForm } from '../NameForm.tsx';
-import { loadRecentParties } from '../storage.ts';
 import { UpdatedAt } from '../UpdatedAt.tsx';
 import styles from './HomePage.module.css';
 import { ImportParty } from './ImportParty.tsx';
 
-async function createParty(name: string): Promise<string> {
-  const response = await fetch('/api/parties', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const party = (await response.json()) as { id: string };
-  return party.id;
+function getRoleText({ isOwner, isMaster }: PartySummary) {
+  if (isOwner) return 'ваша';
+  return isMaster ? 'вы мастер' : 'вы игрок';
 }
 
 export function HomePage() {
-  const [recentParties] = useState(loadRecentParties);
+  const [parties, setParties] = useState<ApiResult<PartySummary[]> | null>(
+    null,
+  );
   const [creating, setCreating] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failedStatus, setFailedStatus] = useState<number | null>(null);
+
+  useEffect(() => {
+    void request<PartySummary[]>('GET', '/api/parties').then(setParties);
+  }, []);
 
   const handleCreate = async (name: string) => {
     setCreating(true);
-    setFailed(false);
-    try {
-      location.assign(`/p/${await createParty(name)}`);
-    } catch {
-      setCreating(false);
-      setFailed(true);
-    }
+    setFailedStatus(null);
+    const result = await request<{ id: string }>('POST', '/api/parties', {
+      name,
+    });
+    if (result.ok) return location.assign(`/p/${result.data.id}`);
+    setCreating(false);
+    setFailedStatus(result.status);
   };
 
   return (
     <CenteredCard title="Партии D&D">
+      {parties && !parties.ok && (
+        <p className={styles.error} role="alert">
+          Список партий не загрузился. Обновите страницу.
+        </p>
+      )}
+      {parties?.ok && parties.data.length > 0 && (
+        <section className={styles.parties}>
+          <h2>Мои партии</h2>
+          <ul>
+            {parties.data.map((party) => (
+              <li key={party.id}>
+                <a href={`/p/${party.id}`}>{party.name}</a>
+                <small>{getRoleText(party)}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <NameForm
         label="Название новой партии"
         submitText="Создать"
         disabled={creating}
         onSubmit={handleCreate}
       />
-      {failed && (
+      {failedStatus !== null && (
         <p className={styles.error} role="alert">
-          Не удалось создать партию. Попробуйте позже.
+          {getErrorText(failedStatus)}
         </p>
       )}
       <ImportParty />
-      {recentParties.length > 0 && (
-        <section className={styles.recent}>
-          <h2>Недавние</h2>
-          <ul>
-            {recentParties.map((party) => (
-              <li key={party.id}>
-                <a href={`/p/${party.id}`}>{party.name}</a>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <AccountSection />
       <UpdatedAt />
     </CenteredCard>
   );

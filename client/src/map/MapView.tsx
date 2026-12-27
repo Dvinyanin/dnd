@@ -143,8 +143,16 @@ export function MapView({
   onSelectCells,
 }: MapViewProps) {
   const party = useParty();
-  const { state, users, lives, selectedIds, followedLive, act, sendLive } =
-    party;
+  const {
+    state,
+    users,
+    lives,
+    isMaster,
+    selectedIds,
+    followedLive,
+    act,
+    sendLive,
+  } = party;
   const { ref, size } = useSize<HTMLDivElement>();
   const { image, failed } = useImage(
     map.image ? `/api/images/${map.image.id}` : null,
@@ -228,6 +236,7 @@ export function MapView({
   };
 
   const deleteSelected = () => {
+    if (!isMaster) return;
     eraseSelected();
     const ids = selectedTokens
       .filter(({ locked }) => !locked)
@@ -236,6 +245,7 @@ export function MapView({
   };
 
   const setGroup = (groupId: string | null) => {
+    if (!isMaster) return;
     const ids = [...selectedTokens, ...selectedDrawings].map(({ id }) => id);
     if (ids.length === 0 || (groupId && ids.length === 1)) return;
     act({ type: 'group.set', sheetId: sheet.id, ids, groupId });
@@ -548,7 +558,9 @@ export function MapView({
 
   const renderHandle = () => {
     const [object, ...others] = [...selectedTokens, ...selectedDrawings];
-    if (!object || others.length > 0 || !usingPointer) return null;
+    if (!isMaster || !object || others.length > 0 || !usingPointer) {
+      return null;
+    }
     if ('locked' in object && object.locked) return null;
     let position: Point;
     if ('place' in object) {
@@ -624,7 +636,7 @@ export function MapView({
               drawing={getShownDrawing(drawing)}
               cellFeet={grid.cellFeet}
               selected={selectedIds.has(drawing.id)}
-              draggable={usingPointer}
+              draggable={usingPointer && moves.canMove(drawing)}
               onSelect={(add) => selectObject(drawing.id, add)}
               onMenu={(event) => openMenu(event, drawing.id)}
               onDragStart={() => moves.startDrag(drawing.id)}
@@ -644,7 +656,7 @@ export function MapView({
                   ? getStats(token, state.combat)
                   : ''
               }
-              draggable={usingPointer && !token.locked}
+              draggable={usingPointer && moves.canMove(token)}
               onSelect={(add) => selectObject(token.id, add)}
               onOpen={() => party.showProperties(token.id)}
               onMenu={(event) => openMenu(event, token.id)}
@@ -699,6 +711,7 @@ export function MapView({
       )}
       <MapToolbar
         tool={tool}
+        canDraw={isMaster}
         color={color}
         canDelete={selectedDrawings.length > 0}
         hasDrawings={drawings.length > 0}

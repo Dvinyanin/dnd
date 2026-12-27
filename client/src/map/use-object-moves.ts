@@ -30,7 +30,8 @@ export function useObjectMoves(
   drawings: Drawing[],
   grid: Grid,
 ) {
-  const { lives, selectedIds, act, sendLive, select } = useParty();
+  const { lives, selectedIds, isMaster, canControl, act, sendLive, select } =
+    useParty();
   const [moved, setMoved] = useState<Positions>(noPositions);
   const starts = useRef<Positions>(noPositions);
   const objects = [...tokens, ...drawings];
@@ -47,13 +48,13 @@ export function useObjectMoves(
     return moved.get(object.id) ?? othersMoves.get(object.id) ?? { x, y };
   };
 
+  const canMove = (object: Character | Drawing) =>
+    'place' in object ? canControl(object) && !object.locked : isMaster;
+
   const getMovable = (ids: ReadonlySet<string>): Positions =>
     new Map(
       objects
-        .filter(
-          (object) =>
-            ids.has(object.id) && !('locked' in object && object.locked),
-        )
+        .filter((object) => ids.has(object.id) && canMove(object))
         .map((object) => [object.id, getPosition(object)]),
     );
 
@@ -94,6 +95,7 @@ export function useObjectMoves(
 
   return {
     getPosition,
+    canMove,
 
     startDrag(id: string) {
       const ids = withGroups(selectedIds.has(id) ? selectedIds : [id], objects);

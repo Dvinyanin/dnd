@@ -18,12 +18,14 @@ export type LogEvent =
       amount: number;
       hp: number;
       tempHp: number;
+      isPublic?: true;
     }
   | {
       kind: 'initiative';
       characterName: string;
       result: number;
       bonus: number;
+      isPublic?: true;
     };
 
 export type LogEntry = LogEvent & {

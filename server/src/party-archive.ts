@@ -14,11 +14,7 @@ import {
 import { openPromise } from 'yauzl';
 import { ZipFile } from 'yazl';
 import { ImageError, limitBytes, type ImageStore } from './image-store.ts';
-import {
-  createPartyId,
-  maxStateLength,
-  type PartyStore,
-} from './party-store.ts';
+import { createPartyId, maxStateLength } from './party-store.ts';
 
 const stateFileName = 'party.json';
 const maxStateBytes = maxStateLength * 4;
@@ -105,9 +101,8 @@ export async function importArchive(
   source: Readable,
   declaredSize: number,
   dataDir: string,
-  parties: PartyStore,
   images: ImageStore,
-): Promise<string> {
+): Promise<{ partyId: string; state: PartyState }> {
   const maxBytes = images.limits.partyBytes + maxStateBytes;
   if (declaredSize > maxBytes) throw new ImageError('too-large');
   const path = join(dataDir, 'import.part');
@@ -125,8 +120,7 @@ export async function importArchive(
     );
     const state = await readImages(path, partyId, images, addedIds);
     if (JSON.stringify(state).length > maxStateLength) throw new ArchiveError();
-    parties.create(state, partyId);
-    return partyId;
+    return { partyId, state };
   } catch (error) {
     await images.remove(addedIds);
     if (error instanceof ImageError || error instanceof ArchiveError) {

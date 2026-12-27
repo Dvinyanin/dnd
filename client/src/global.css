@@ -76,6 +76,10 @@ textarea {
   background: var(--background);
 }
 
+:is(input, select, textarea):disabled {
+  opacity: 0.6;
+}
+
 a {
   color: var(--accent);
 }

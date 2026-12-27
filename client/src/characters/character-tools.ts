@@ -21,8 +21,8 @@ export const colors = [
 export const createCharacter = (role: Role) => create(createId(), role);
 
 export function copyCharacter(source: Character, names: string[]): Character {
-  const { groupId, ...rest } = source;
-  void groupId;
+  const { groupId, playerId, ...rest } = source;
+  void [groupId, playerId];
   return {
     ...rest,
     id: createId(),
@@ -36,8 +36,9 @@ export function copyCharacter(source: Character, names: string[]): Character {
 }
 
 export function toTemplate(character: Character): CharacterTemplate {
-  const { initiative, locked, place, groupId, ...profile } = character;
-  void [initiative, locked, place, groupId];
+  const { initiative, locked, place, groupId, playerId, ...profile } =
+    character;
+  void [initiative, locked, place, groupId, playerId];
   return {
     ...profile,
     id: createId(),

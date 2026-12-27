@@ -1,10 +1,20 @@
 import { createContext, use } from 'react';
-import type { ConnectedUser, Live, PartyState } from '@dnd/shared';
+import type {
+  Character,
+  ConnectedUser,
+  Live,
+  Member,
+  PartyState,
+} from '@dnd/shared';
 import type { Panel } from './PartyHeader.tsx';
 import type { SendAction, SendLive } from './party-connection.ts';
 
 export type PartyContextValue = {
   partyId: string;
+  userId: string;
+  isMaster: boolean;
+  canControl: (character: Character) => boolean;
+  members: Member[];
   state: PartyState;
   users: ConnectedUser[];
   lives: Record<string, Live>;

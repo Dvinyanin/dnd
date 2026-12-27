@@ -23,6 +23,8 @@ export function CharacterPanel() {
   const {
     state,
     sheetId,
+    isMaster,
+    canControl,
     selectedIds,
     propertiesRequest,
     act,
@@ -67,21 +69,28 @@ export function CharacterPanel() {
   return (
     <>
       <section>
-        <div className={styles.create}>
-          <select
-            aria-label="Роль нового персонажа"
-            value={newRole}
-            onChange={(event) => setNewRole(event.target.value as Role)}
-          >
-            {roles.map((role) => (
-              <option key={role} value={role}>
-                {roleNames[role]}
-              </option>
-            ))}
-          </select>
-          <button onClick={handleCreate}>Добавить</button>
-        </div>
-        {characters.length > 0 && (
+        {isMaster && (
+          <div className={styles.create}>
+            <select
+              aria-label="Роль нового персонажа"
+              value={newRole}
+              onChange={(event) => setNewRole(event.target.value as Role)}
+            >
+              {roles.map((role) => (
+                <option key={role} value={role}>
+                  {roleNames[role]}
+                </option>
+              ))}
+            </select>
+            <button onClick={handleCreate}>Добавить</button>
+          </div>
+        )}
+        {characters.length === 0 && !isMaster && (
+          <p className={styles.hint}>
+            Здесь появятся ваши персонажи и все, кто стоит на открытых листах.
+          </p>
+        )}
+        {characters.some(canControl) && (
           <p className={styles.hint}>Перетащите персонажа на карту.</p>
         )}
         <ul
@@ -92,7 +101,7 @@ export function CharacterPanel() {
             <li key={character.id}>
               <button
                 className={styles.item}
-                draggable
+                draggable={canControl(character)}
                 aria-pressed={selectedIds.has(character.id)}
                 onClick={(event) => handleClick(event, character.id)}
                 onDragStart={(event) =>
@@ -115,26 +124,31 @@ export function CharacterPanel() {
       {selected.length > 0 && (
         <section ref={properties}>
           <h3>{single ? single.name : `Выбрано: ${selected.length}`}</h3>
-          <HpControls ids={ids} />
-          <div className={styles.buttons}>
-            <button onClick={copy}>Копировать</button>
-            <button onClick={toggleLock}>
-              {allLocked ? 'Открепить' : 'Закрепить'}
-            </button>
-            {single && (
-              <button
-                onClick={() =>
-                  act({ type: 'template.create', template: toTemplate(single) })
-                }
-              >
-                В библиотеку
+          {selected.every(canControl) && <HpControls ids={ids} />}
+          {isMaster && (
+            <div className={styles.buttons}>
+              <button onClick={copy}>Копировать</button>
+              <button onClick={toggleLock}>
+                {allLocked ? 'Открепить' : 'Закрепить'}
               </button>
-            )}
-            {selected.some(({ place }) => place) && (
-              <button onClick={unplace}>Убрать с карты</button>
-            )}
-            <button onClick={remove}>Удалить</button>
-          </div>
+              {single && (
+                <button
+                  onClick={() =>
+                    act({
+                      type: 'template.create',
+                      template: toTemplate(single),
+                    })
+                  }
+                >
+                  В библиотеку
+                </button>
+              )}
+              {selected.some(({ place }) => place) && (
+                <button onClick={unplace}>Убрать с карты</button>
+              )}
+              <button onClick={remove}>Удалить</button>
+            </div>
+          )}
           {single && <CharacterForm key={single.id} character={single} />}
         </section>
       )}

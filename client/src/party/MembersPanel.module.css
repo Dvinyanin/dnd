@@ -1,0 +1,30 @@
+.members {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.members small {
+  display: block;
+  color: var(--muted);
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tools button {
+  padding: 3px 8px;
+  font-size: 13px;
+}
+
+.error {
+  color: var(--error);
+}

@@ -6,15 +6,20 @@ export const panels = {
   combat: 'Бой',
   dice: 'Кубики',
   map: 'Карта',
+  members: 'Участники',
   agent: 'Агент',
 };
 
 export type Panel = keyof typeof panels;
 
+export const masterPanels: Panel[] = ['bestiary', 'map', 'agent'];
+
 type PartyHeaderProps = {
   title: string;
   followedName: string | null;
+  isMaster: boolean;
   canShow: boolean;
+  isOpen: boolean;
   hasMap: boolean;
   panel: Panel | null;
   onPanelChange: (panel: Panel | null) => void;
@@ -25,7 +30,9 @@ type PartyHeaderProps = {
 export function PartyHeader({
   title,
   followedName,
+  isMaster,
   canShow,
+  isOpen,
   hasMap,
   panel,
   onPanelChange,
@@ -33,7 +40,8 @@ export function PartyHeader({
   onStopFollowing,
 }: PartyHeaderProps) {
   const visiblePanels = (Object.keys(panels) as Panel[]).filter(
-    (name) => name !== 'map' || hasMap,
+    (name) =>
+      (isMaster || !masterPanels.includes(name)) && (name !== 'map' || hasMap),
   );
 
   return (
@@ -46,8 +54,15 @@ export function PartyHeader({
         </p>
       )}
       {canShow && (
-        <button title="Открыть этот лист у всех в партии" onClick={onShow}>
-          Показать всем
+        <button
+          title={
+            isOpen
+              ? 'Перевести всех в партии на этот лист'
+              : 'Открыть этот лист игрокам и перевести всех на него'
+          }
+          onClick={onShow}
+        >
+          {isOpen ? 'Показать всем' : 'Открыть и показать всем'}
         </button>
       )}
       <nav className={styles.panels} aria-label="Панели">

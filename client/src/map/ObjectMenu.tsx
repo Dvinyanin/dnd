@@ -30,7 +30,8 @@ export function ObjectMenu({
   onFit,
   onClose,
 }: ObjectMenuProps) {
-  const { state, act, openPanel, showProperties } = useParty();
+  const { state, isMaster, canControl, act, openPanel, showProperties } =
+    useParty();
   const actions = useCharacterActions(tokens);
   const { combat } = state;
   const objects = [...tokens, ...drawings];
@@ -58,6 +59,17 @@ export function ObjectMenu({
       return (
         <>
           {item('Выделить всё', onSelectAll)}
+          {item('Показать всю карту', onFit)}
+        </>
+      );
+    }
+    if (!isMaster) {
+      return (
+        <>
+          {token && item('Свойства', () => showProperties(token.id))}
+          {tokens.length > 0 && tokens.every(canControl) && (
+            <HpControls ids={ids} />
+          )}
           {item('Показать всю карту', onFit)}
         </>
       );

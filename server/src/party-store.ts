@@ -54,11 +54,12 @@ export function createPartyStore(db: DatabaseSync) {
       return id;
     },
 
-    apply(id: string, action: PartyAction, context: ActionContext): number {
+    apply(id: string, action: PartyAction, context: ActionContext) {
       const party = get(id);
       if (!party) throw new ActionError('not-found');
       const rev = party.rev + 1;
-      const state = JSON.stringify(applyAction(party.state, action, context));
+      const after = applyAction(party.state, action, context);
+      const state = JSON.stringify(after);
       if (
         state.length > maxStateLength &&
         state.length > JSON.stringify(party.state).length
@@ -66,7 +67,7 @@ export function createPartyStore(db: DatabaseSync) {
         throw new ActionError('limit');
       }
       update.run(rev, state, id);
-      return rev;
+      return { rev, before: party.state, after };
     },
 
     usedImageIds(): Set<string> {

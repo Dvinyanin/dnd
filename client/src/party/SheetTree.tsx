@@ -13,6 +13,7 @@ import { TreeIcon } from './TreeIcon.tsx';
 
 type SheetTreeProps = {
   nodes: TreeNode[];
+  isMaster: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onAction: SendAction;
@@ -37,6 +38,7 @@ const newNames: Record<TreeNodeKind, string> = {
 
 export function SheetTree({
   nodes: savedNodes,
+  isMaster,
   selectedId,
   onSelect,
   onAction,
@@ -194,7 +196,7 @@ export function SheetTree({
     return (
       <div
         className={styles.row}
-        draggable
+        draggable={isMaster}
         data-selected={node.id === selectedId || undefined}
         data-dragged={node.id === draggedId || undefined}
         data-drop={dropTarget?.id === node.id ? dropTarget.position : undefined}
@@ -220,26 +222,49 @@ export function SheetTree({
           </span>
           {node.name}
         </button>
-        <span className={styles.tools}>
-          {isDirectory && renderCreateButtons(node.id, node.name)}
-          <button
-            title="Переименовать"
-            aria-label={`Переименовать «${node.name}»`}
-            onClick={() => setEditingId(node.id)}
-          >
-            <TreeIcon name="rename" />
-          </button>
-          <button
-            title="Удалить"
-            aria-label={`Удалить «${node.name}»`}
-            onClick={() => handleDelete(node)}
-          >
-            <TreeIcon name="remove" />
-          </button>
-        </span>
+        {isMaster && renderTools(node)}
       </div>
     );
   };
+
+  const renderTools = (node: TreeNode) => (
+    <>
+      <span className={styles.tools}>
+        {node.kind === 'directory' && renderCreateButtons(node.id, node.name)}
+        <button
+          title="Переименовать"
+          aria-label={`Переименовать «${node.name}»`}
+          onClick={() => setEditingId(node.id)}
+        >
+          <TreeIcon name="rename" />
+        </button>
+        <button
+          title="Удалить"
+          aria-label={`Удалить «${node.name}»`}
+          onClick={() => handleDelete(node)}
+        >
+          <TreeIcon name="remove" />
+        </button>
+      </span>
+      {node.kind === 'sheet' && (
+        <button
+          className={styles.visibility}
+          aria-pressed={node.open ?? false}
+          title={
+            node.open
+              ? 'Игроки видят этот лист. Нажмите, чтобы закрыть'
+              : 'Игроки не видят этот лист. Нажмите, чтобы открыть'
+          }
+          aria-label={`Лист «${node.name}» открыт игрокам`}
+          onClick={() =>
+            onAction({ type: 'node.setOpen', id: node.id, open: !node.open })
+          }
+        >
+          <TreeIcon name={node.open ? 'opened' : 'closed'} />
+        </button>
+      )}
+    </>
+  );
 
   const renderLevel = (parentId: string | null) => (
     <ul className={styles.level}>
@@ -281,9 +306,11 @@ export function SheetTree({
               </span>
               Листы
             </button>
-            <span className={styles.rootTools}>
-              {renderCreateButtons(null, 'Листы')}
-            </span>
+            {isMaster && (
+              <span className={styles.rootTools}>
+                {renderCreateButtons(null, 'Листы')}
+              </span>
+            )}
           </div>
           {rootExpanded && renderLevel(null)}
         </li>

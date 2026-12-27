@@ -5,39 +5,52 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
-import type {
-  ClientToServerEvents,
-  PartyState,
-  ServerToClientEvents,
-} from '@dnd/shared';
-import { io, type Socket } from 'socket.io-client';
+import type { PartyState, ServerToClientEvents } from '@dnd/shared';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createApp } from './app.ts';
+import {
+  createParty,
+  invite,
+  openSocket,
+  register,
+  send,
+  signInAsSystem,
+  systemUser,
+  type TestSocket,
+  type TestUser,
+} from './test-users.ts';
 
 let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
 let address: string;
 let partyId: string;
 let agent: Client;
-let socket: Socket<ServerToClientEvents, ClientToServerEvents>;
-
-const user = { id: 'user-0001', name: 'Ann' };
+let socket: TestSocket;
+let admin: TestUser;
 
 const getEndpoint = (id: string) => new URL(`${address}/api/parties/${id}/mcp`);
 
+async function createKey({ cookie }: TestUser) {
+  const path = `/api/parties/${partyId}/agent-key`;
+  const response = await send(address, 'POST', path, { cookie });
+  return ((await response.json()) as { key: string }).key;
+}
+
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'dnd-mcp-'));
-  app = await createApp({ dataDir });
+  app = await createApp({ dataDir, systemUser });
   address = await app.listen({ host: '127.0.0.1', port: 0 });
-  const response = await fetch(`${address}/api/parties`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Party' }),
-  });
-  partyId = ((await response.json()) as { id: string }).id;
-  socket = io(address, { forceNew: true });
+  admin = await signInAsSystem(address);
+  partyId = await createParty(address, admin);
+  socket = openSocket(address, admin.cookie);
   agent = new Client({ name: 'test', version: '1.0.0' });
-  await agent.connect(new StreamableHTTPClientTransport(getEndpoint(partyId)));
+  await agent.connect(
+    new StreamableHTTPClientTransport(getEndpoint(partyId), {
+      requestInit: {
+        headers: { Authorization: `Bearer ${await createKey(admin)}` },
+      },
+    }),
+  );
 });
 
 afterEach(async () => {
@@ -61,7 +74,7 @@ async function run<T = unknown>(name: string, input = {}): Promise<T> {
 }
 
 async function getState(): Promise<PartyState> {
-  const joined = await socket.emitWithAck('join', partyId, user);
+  const joined = await socket.emitWithAck('join', partyId, 'client-0001');
   if (!joined.ok) throw new Error(joined.error);
   return joined.party.state;
 }
@@ -86,13 +99,45 @@ test('the agent gets instructions and described tools', async () => {
   }
 });
 
-test('an unknown party has no endpoint', async () => {
-  const response = await fetch(getEndpoint('missing-party'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: '{}',
+test('the endpoint needs the key of a game master of this party', async () => {
+  const request = async (id: string, key: string) =>
+    (
+      await fetch(getEndpoint(id), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${key}`,
+        },
+        body: '{}',
+      })
+    ).status;
+  const key = await createKey(admin);
+  expect(await request(partyId, 'wrong')).toBe(401);
+  expect(await request(await createParty(address, admin), key)).toBe(401);
+  expect(await request(partyId, key)).toBe(400);
+
+  const path = `/api/parties/${partyId}/members/${admin.id}`;
+  const { cookie } = admin;
+  await send(address, 'PUT', path, { cookie, body: { isMaster: false } });
+  expect(await request(partyId, key)).toBe(403);
+});
+
+test('the agent opens sheets and gives characters to players', async () => {
+  const token = await invite(address, admin, partyId);
+  const { id: playerId } = await register(address, token, 'Bob');
+  const sheetId = await createSheet();
+  await run('update_sheet', { id: sheetId, open: true });
+  const [hero] = await run<{ id: string }[]>('create_characters', {
+    characters: [{ role: 'hero' }],
   });
-  expect(response.status).toBe(404);
+  await run('assign_characters', { ids: [hero?.id], playerId });
+  const wrong = { ids: [hero?.id], playerId: 'missing-0001' };
+  expect((await call('assign_characters', wrong)).failed).toBe(true);
+  expect(await run('get_party')).toMatchObject({
+    members: [{ name: 'admin' }, { id: playerId, isMaster: false }],
+    nodes: [{ id: sheetId, open: true }],
+    characters: [{ playerId }],
+  });
 });
 
 test('a map built by the agent reaches people in the party', async () => {
@@ -108,8 +153,8 @@ test('a map built by the agent reaches people in the party', async () => {
   await run('show_sheet', { sheetId });
 
   await vi.waitFor(() => expect(onShow).toHaveBeenCalledWith(sheetId));
-  expect(onAction).toHaveBeenCalledTimes(2);
-  expect(onAction.mock.lastCall?.[2].name).toBe('Агент');
+  expect(onAction).toHaveBeenCalledTimes(3);
+  expect(onAction.mock.lastCall?.[2]).toBe('Агент');
   const { nodes } = await getState();
   expect(nodes[0]?.map).toMatchObject({
     widthFeet: 60,
@@ -138,7 +183,9 @@ test('an uploaded map is not replaced without an explicit flag', async () => {
 
 test('an image uploaded by the agent becomes the map of a sheet', async () => {
   const sheetId = await createSheet();
-  const response = await fetch(`${address}/api/parties/${partyId}/images`, {
+  const upload = await run<{ address: string }>('prepare_image_upload');
+  expect(upload.address).toContain(address);
+  const response = await fetch(upload.address, {
     method: 'POST',
     headers: { 'Content-Type': 'image/png' },
     body: Buffer.from('89504e470d0a1a0a00000000', 'hex'),

@@ -4,30 +4,71 @@ import {
   ActionError,
   actionSchema,
   applyAction,
+  canAct,
+  emptyLive,
+  getOpenSheetIds,
+  getPlayerChanges,
+  getPlayerState,
   idSchema,
   liveSchema,
   rollAction,
-  userSchema,
+  type Actor,
   type ClientToServerEvents,
   type ConnectedUser,
   type Live,
   type PartyAction,
   type ServerToClientEvents,
+  type User,
 } from '@dnd/shared';
-import { Server, type DefaultEventsMap } from 'socket.io';
+import { Server, type DefaultEventsMap, type Socket } from 'socket.io';
+import type { AccountStore, Session } from './account-store.ts';
+import { getCookieSession } from './auth.ts';
+import type { MemberStore } from './member-store.ts';
 import type { PartyStore } from './party-store.ts';
 
-type SocketData = {
-  partyId?: string;
-  user?: ConnectedUser;
-  live?: Live;
+type Joined = {
+  partyId: string;
+  clientId: string;
+  isMaster: boolean;
+  live: Live | null;
 };
+
+type SocketData = {
+  session: Session;
+  joined?: Joined | undefined;
+};
+
+type PartySocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  DefaultEventsMap,
+  SocketData
+>;
 
 export type Realtime = ReturnType<typeof startRealtime>;
 
 const rollDie = (sides: number) => randomInt(1, sides + 1);
 
-export function startRealtime(httpServer: HttpServer, store: PartyStore) {
+const getRoom = (partyId: string, isMaster: boolean) =>
+  `${isMaster ? 'masters' : 'players'}:${partyId}`;
+
+const getRooms = (partyId: string) => [
+  getRoom(partyId, true),
+  getRoom(partyId, false),
+];
+
+const toActor = (user: User, isMaster: boolean): Actor => ({
+  userId: user.id,
+  name: user.name,
+  isMaster,
+});
+
+export function startRealtime(
+  httpServer: HttpServer,
+  store: PartyStore,
+  accounts: AccountStore,
+  members: MemberStore,
+) {
   const io = new Server<
     ClientToServerEvents,
     ServerToClientEvents,
@@ -35,79 +76,193 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
     SocketData
   >(httpServer, { maxHttpBufferSize: 64 * 1024 });
 
-  const getMembers = (partyId: string) =>
-    [...(io.sockets.adapter.rooms.get(partyId) ?? [])].flatMap(
-      (id) => io.sockets.sockets.get(id)?.data ?? [],
-    );
+  const openSheets = new Map<string, ReadonlySet<string>>();
+
+  const getClients = (partyId: string) =>
+    getRooms(partyId)
+      .flatMap((room) => [...(io.sockets.adapter.rooms.get(room) ?? [])])
+      .flatMap((id) => {
+        const socket = io.sockets.sockets.get(id);
+        const { session, joined } = socket?.data ?? {};
+        return socket && session && joined ? [{ socket, session, joined }] : [];
+      });
 
   const sendUsers = (partyId: string) => {
     const users = new Map(
-      getMembers(partyId).flatMap(({ user }) =>
-        user ? [[user.id, user]] : [],
-      ),
+      getClients(partyId).map(({ session: { user }, joined }) => [
+        joined.clientId,
+        { id: joined.clientId, userId: user.id, name: user.name },
+      ]),
     );
-    io.to(partyId).emit('users', [...users.values()]);
+    io.to(getRooms(partyId)).emit('users', [
+      ...users.values(),
+    ] satisfies ConnectedUser[]);
+  };
+
+  const sendMembers = (partyId: string) => {
+    io.to(getRooms(partyId)).emit('members', members.getAll(partyId));
+  };
+
+  const leave = (socket: PartySocket) => {
+    const { joined } = socket.data;
+    if (!joined) return;
+    socket.data.joined = undefined;
+    for (const room of getRooms(joined.partyId)) void socket.leave(room);
+    if (getClients(joined.partyId).length === 0) {
+      openSheets.delete(joined.partyId);
+    }
+  };
+
+  const getPlayerLive = (partyId: string, live: Live): Live =>
+    live.sheetId && openSheets.get(partyId)?.has(live.sheetId)
+      ? live
+      : { ...emptyLive, followingId: live.followingId };
+
+  const sendLive = (
+    socket: PartySocket,
+    { partyId, clientId, live }: Joined,
+  ) => {
+    if (!live) return;
+    socket.to(getRoom(partyId, true)).emit('live', clientId, live);
+    socket
+      .to(getRoom(partyId, false))
+      .emit('live', clientId, getPlayerLive(partyId, live));
   };
 
   const act = (
     partyId: string,
-    user: ConnectedUser,
+    actor: Actor,
     inputs: unknown[],
   ): PartyAction[] => {
-    const context = { author: user.name, time: Date.now() };
-    const actions = inputs.map((input) => {
-      const parsed = actionSchema.safeParse(input);
-      if (!parsed.success) throw new ActionError('invalid');
-      return rollAction(parsed.data, rollDie);
+    const context = { author: actor.name, time: Date.now() };
+    const parsed = inputs.map((input) => {
+      const result = actionSchema.safeParse(input);
+      if (!result.success) throw new ActionError('invalid');
+      return result.data;
     });
-    if (actions.length > 1) {
+    const actions = parsed.map((action) => rollAction(action, rollDie));
+
+    if (actions.length > 1 || !actor.isMaster) {
       const party = store.get(partyId);
       if (!party) throw new ActionError('not-found');
-      actions.reduce(
-        (state, action) => applyAction(state, action, context),
-        party.state,
-      );
+      let { state } = party;
+      parsed.forEach((input, index) => {
+        if (!canAct(state, input, actor)) throw new ActionError('forbidden');
+        const action = actions[index];
+        if (action) state = applyAction(state, action, context);
+      });
     }
+
+    const players = getRoom(partyId, false);
     for (const action of actions) {
-      const rev = store.apply(partyId, action, context);
-      io.to(partyId).emit('action', rev, action, user, context.time);
+      const { rev, before, after } = store.apply(partyId, action, context);
+      io.to(getRoom(partyId, true)).emit(
+        'action',
+        rev,
+        action,
+        context.author,
+        context.time,
+      );
+      if (openSheets.has(partyId)) {
+        openSheets.set(partyId, getOpenSheetIds(after.nodes));
+      }
+      if (!io.sockets.adapter.rooms.has(players)) continue;
+      const changes = getPlayerChanges(before, after, action, context);
+      if (changes === 'same-action') {
+        io.to(players).emit(
+          'action',
+          rev,
+          action,
+          context.author,
+          context.time,
+        );
+      } else {
+        io.to(players).emit('changes', rev, changes);
+      }
+    }
+    if (actions.some(({ type }) => type === 'node.setOpen')) {
+      for (const { socket, joined } of getClients(partyId)) {
+        sendLive(socket, joined);
+      }
     }
     return actions;
   };
 
+  const show = (
+    partyId: string,
+    actor: Actor,
+    sheetId: string,
+    author?: PartySocket,
+  ) => {
+    if (!actor.isMaster) throw new ActionError('forbidden');
+    const sheet = store
+      .get(partyId)
+      ?.state.nodes.find(({ id, kind }) => id === sheetId && kind === 'sheet');
+    if (!sheet) throw new ActionError('not-found');
+    if (!sheet.open) {
+      act(partyId, actor, [{ type: 'node.setOpen', id: sheetId, open: true }]);
+    }
+    (author ?? io).to(getRooms(partyId)).emit('show', sheetId);
+  };
+
+  io.use((socket, next) => {
+    const session = getCookieSession(accounts, socket.handshake.headers.cookie);
+    if (!session) return next(new Error('unauthorized'));
+    socket.data.session = session;
+    next();
+  });
+
   io.on('connection', (socket) => {
-    socket.on('join', (partyId, userInput, reply) => {
+    socket.on('join', (partyId, clientIdInput, reply) => {
       if (typeof reply !== 'function') return;
-      const user = userSchema.safeParse(userInput);
-      if (typeof partyId !== 'string' || !user.success) {
+      const clientId = idSchema.safeParse(clientIdInput);
+      if (typeof partyId !== 'string' || !clientId.success) {
         return reply({ ok: false, error: 'invalid' });
       }
-      const party = store.get(partyId);
-      if (!party) return reply({ ok: false, error: 'not-found' });
+      const { user } = socket.data.session;
+      const member = members.get(partyId, user.id);
+      const party = member && store.get(partyId);
+      if (!member || !party) return reply({ ok: false, error: 'not-found' });
+      const isClientIdTaken = getClients(partyId).some(
+        ({ session, joined }) =>
+          joined.clientId === clientId.data && session.user.id !== user.id,
+      );
+      if (isClientIdTaken) return reply({ ok: false, error: 'invalid' });
 
-      const previous = socket.data.partyId;
-      if (previous && previous !== partyId) {
-        socket.leave(previous);
-        sendUsers(previous);
-      }
-      socket.data.partyId = partyId;
-      socket.data.user = user.data;
-      socket.join(partyId);
-      reply({ ok: true, party });
+      const { joined: previous } = socket.data;
+      leave(socket);
+      if (previous && previous.partyId !== partyId) sendUsers(previous.partyId);
+      const { isMaster } = member;
+      const joined: Joined = {
+        partyId,
+        clientId: clientId.data,
+        isMaster,
+        live: previous?.partyId === partyId ? previous.live : null,
+      };
+      socket.data.joined = joined;
+      void socket.join(getRoom(partyId, isMaster));
+      openSheets.set(partyId, getOpenSheetIds(party.state.nodes));
+      reply({
+        ok: true,
+        party: isMaster
+          ? party
+          : { rev: party.rev, state: getPlayerState(party.state) },
+        members: members.getAll(partyId),
+      });
       sendUsers(partyId);
-      for (const member of getMembers(partyId)) {
-        if (member.user && member.live && member.user.id !== user.data.id) {
-          socket.emit('live', member.user.id, member.live);
-        }
+      for (const { joined: other } of getClients(partyId)) {
+        if (!other.live || other.clientId === joined.clientId) continue;
+        const live = isMaster ? other.live : getPlayerLive(partyId, other.live);
+        socket.emit('live', other.clientId, live);
       }
     });
 
     socket.on('act', (input, reply) => {
       if (typeof reply !== 'function') return;
-      const { partyId, user } = socket.data;
-      if (!partyId || !user) return reply({ ok: false, error: 'not-joined' });
+      const { session, joined } = socket.data;
+      if (!joined) return reply({ ok: false, error: 'not-joined' });
       try {
-        act(partyId, user, [input]);
+        act(joined.partyId, toActor(session.user, joined.isMaster), [input]);
         reply({ ok: true });
       } catch (error) {
         if (!(error instanceof ActionError)) throw error;
@@ -116,31 +271,87 @@ export function startRealtime(httpServer: HttpServer, store: PartyStore) {
     });
 
     socket.on('live', (input) => {
-      const { partyId, user } = socket.data;
+      const { joined } = socket.data;
       const live = liveSchema.safeParse(input);
-      if (!partyId || !user || !live.success) return;
-      socket.data.live = live.data;
-      socket.to(partyId).emit('live', user.id, live.data);
+      if (!joined || !live.success) return;
+      joined.live = live.data;
+      sendLive(socket, joined);
     });
 
     socket.on('show', (input) => {
-      const { partyId } = socket.data;
+      const { session, joined } = socket.data;
       const sheetId = idSchema.safeParse(input);
-      if (partyId && sheetId.success) {
-        socket.to(partyId).emit('show', sheetId.data);
+      if (!joined || !sheetId.success) return;
+      const actor = toActor(session.user, joined.isMaster);
+      try {
+        show(joined.partyId, actor, sheetId.data, socket);
+      } catch (error) {
+        if (!(error instanceof ActionError)) throw error;
       }
     });
 
     socket.on('disconnect', () => {
-      if (socket.data.partyId) sendUsers(socket.data.partyId);
+      const { joined } = socket.data;
+      leave(socket);
+      if (joined) sendUsers(joined.partyId);
     });
   });
 
   return {
     act,
-    show: (partyId: string, sheetId: string) => {
-      io.to(partyId).emit('show', sheetId);
+    show,
+
+    updateMembers(partyId: string) {
+      for (const { socket, session, joined } of getClients(partyId)) {
+        const member = members.get(partyId, session.user.id);
+        if (member?.isMaster === joined.isMaster) continue;
+        leave(socket);
+        socket.emit('refresh');
+      }
+      sendUsers(partyId);
+      sendMembers(partyId);
     },
+
+    releaseCharacters(partyId: string, userId: string, author: string) {
+      const ids =
+        store
+          .get(partyId)
+          ?.state.characters.filter(({ playerId }) => playerId === userId)
+          .map(({ id }) => id) ?? [];
+      const actor = { userId: '', name: author, isMaster: true };
+      for (let index = 0; index < ids.length; index += 200) {
+        act(partyId, actor, [
+          {
+            type: 'character.assign',
+            ids: ids.slice(index, index + 200),
+            playerId: null,
+          },
+        ]);
+      }
+    },
+
+    renameUser(userId: string, name: string) {
+      const partyIds = new Set<string>();
+      for (const { data } of io.sockets.sockets.values()) {
+        const { user } = data.session;
+        if (user.id !== userId) continue;
+        data.session = { ...data.session, user: { ...user, name } };
+        if (data.joined) partyIds.add(data.joined.partyId);
+      }
+      for (const partyId of partyIds) {
+        sendUsers(partyId);
+        sendMembers(partyId);
+      }
+    },
+
+    closeEndedSessions() {
+      for (const socket of io.sockets.sockets.values()) {
+        if (!accounts.hasSession(socket.data.session.id)) {
+          socket.disconnect(true);
+        }
+      }
+    },
+
     close: async () => {
       const timer = setInterval(() => httpServer.closeIdleConnections(), 50);
       try {

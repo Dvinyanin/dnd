@@ -8,23 +8,26 @@ Use a temporary data folder and a free port, so that the check doesn't touch the
 
 ```sh
 npm run build
-DATA_DIR=/path/to/temporary/folder PORT=3210 npm start
+DATA_DIR=/path/to/temporary/folder PORT=3210 ADMIN_PASSWORD=admin-password npm start
 ```
 
 The server serves the built client, so build again after changing it. Stop the server and delete the folder when you finish.
 
 ## 2. Fill a party with data
 
-Create a party. The answer has its id:
+Sign in as the system user, create a party and a key for its MCP endpoint. The second answer has the party id, the third the key:
 
 ```sh
-curl http://localhost:3210/api/parties -H 'Content-Type: application/json' -d '{"name":"Check"}'
+curl -c cookies http://localhost:3210/api/sign-in -H 'Content-Type: application/json' -d '{"login":"admin","password":"admin-password"}'
+curl -b cookies http://localhost:3210/api/parties -H 'Content-Type: application/json' -d '{"name":"Check"}'
+curl -b cookies -X POST http://localhost:3210/api/parties/<party id>/agent-key
 ```
 
 Then call the MCP tools instead of clicking through the interface. No session or `initialize` is needed:
 
 ```sh
 curl http://localhost:3210/api/parties/<party id>/mcp \
+  -H 'Authorization: Bearer <key>' \
   -H 'Content-Type: application/json' \
   -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_sheet","arguments":{"name":"Cellar"}}}'
@@ -34,22 +37,23 @@ curl http://localhost:3210/api/parties/<party id>/mcp \
 
 ## 3. Open it as two users
 
-Most changes must reach other people, so check with two users. Each needs its own browser context, because the user is kept in the browser's storage. The page address is `/p/<party id>#<sheet id>`.
+The second user registers with an invitation: `POST /api/parties/<party id>/invites` as the owner returns a `token`, then `POST /api/register` with `{ invite, login, name, password }`. They join as a player.
+
+Most changes must reach other people, so check with two users. Each needs its own browser context, because the session is a cookie. A new sheet is closed: a player doesn't see it until a game master opens it (`update_sheet` with `open: true`). The page address is `/p/<party id>#<sheet id>`.
 
 ```js
 const errors = [];
 
-async function open(browser, url, name) {
+async function open(browser, origin, path, login, password) {
   const context = await browser.newContext({
     viewport: { width: 1300, height: 760 },
   });
-  await context.addInitScript(
-    (value) => localStorage.setItem('dnd.userName', value),
-    name,
-  );
+  await context.request.post(`${origin}/api/sign-in`, {
+    data: { login, password },
+  });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(url);
+  await page.goto(origin + path);
   await page.waitForFunction(() => window.Konva?.stages[0]);
   await page.waitForTimeout(500);
   return page;

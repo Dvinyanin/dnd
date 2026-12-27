@@ -24,16 +24,18 @@ const numberFields: {
   label: string;
   min: number;
   max: number;
+  forPlayers?: true;
 }[] = [
-  { key: 'hp', label: 'HP', min: 0, max: 9999 },
+  { key: 'hp', label: 'HP', min: 0, max: 9999, forPlayers: true },
   { key: 'maxHp', label: 'Максимум', min: 1, max: 9999 },
-  { key: 'tempHp', label: 'Временные', min: 0, max: 9999 },
+  { key: 'tempHp', label: 'Временные', min: 0, max: 9999, forPlayers: true },
   { key: 'ac', label: 'КД', min: 0, max: 999 },
   { key: 'initiativeBonus', label: 'Инициатива ±', min: -100, max: 100 },
 ];
 
 export function CharacterForm({ character }: { character: Character }) {
-  const { partyId, act } = useParty();
+  const { partyId, members, isMaster, canControl, act } = useParty();
+  const canEdit = canControl(character);
   const fileInput = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const { id, conditions } = character;
@@ -69,17 +71,20 @@ export function CharacterForm({ character }: { character: Character }) {
 
   return (
     <div className={styles.form}>
-      <CommitField
-        label="Имя"
-        value={character.name}
-        maxLength={100}
-        onCommit={(name) => name.trim() && update({ name })}
-      />
+      {isMaster && (
+        <CommitField
+          label="Имя"
+          value={character.name}
+          maxLength={100}
+          onCommit={(name) => name.trim() && update({ name })}
+        />
+      )}
       <div className={styles.numbers}>
-        {numberFields.map(({ key, label, min, max }) => (
+        {numberFields.map(({ key, label, min, max, forPlayers }) => (
           <CommitField
             key={key}
             number
+            disabled={!(isMaster || (canEdit && forPlayers))}
             label={label}
             value={String(character[key])}
             onCommit={(text) => {
@@ -89,68 +94,95 @@ export function CharacterForm({ character }: { character: Character }) {
           />
         ))}
       </div>
-      <label>
-        Роль
-        <select
-          value={character.role}
-          onChange={(event) => handleRole(event.target.value as Role)}
-        >
-          {roles.map((role) => (
-            <option key={role} value={role}>
-              {roleNames[role]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Размер
-        <select
-          value={character.sizeFeet}
-          onChange={(event) => update({ sizeFeet: Number(event.target.value) })}
-        >
-          {sizes.map(({ feet, name }) => (
-            <option key={feet} value={feet}>
-              {name}, {feet.toLocaleString('ru')} фт
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className={styles.colors} role="group" aria-label="Цвет">
-        {colors.map((color) => (
-          <button
-            key={color}
-            aria-label={`Цвет ${color}`}
-            aria-pressed={color === character.color}
-            style={{ background: color }}
-            onClick={() => update({ color })}
+      {isMaster && (
+        <>
+          <label>
+            Игрок
+            <select
+              value={character.playerId ?? ''}
+              onChange={(event) =>
+                act({
+                  type: 'character.assign',
+                  ids: [id],
+                  playerId: event.target.value || null,
+                })
+              }
+            >
+              <option value="">нет, управляет мастер</option>
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Роль
+            <select
+              value={character.role}
+              onChange={(event) => handleRole(event.target.value as Role)}
+            >
+              {roles.map((role) => (
+                <option key={role} value={role}>
+                  {roleNames[role]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Размер
+            <select
+              value={character.sizeFeet}
+              onChange={(event) =>
+                update({ sizeFeet: Number(event.target.value) })
+              }
+            >
+              {sizes.map(({ feet, name }) => (
+                <option key={feet} value={feet}>
+                  {name}, {feet.toLocaleString('ru')} фт
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={styles.colors} role="group" aria-label="Цвет">
+            {colors.map((color) => (
+              <button
+                key={color}
+                aria-label={`Цвет ${color}`}
+                aria-pressed={color === character.color}
+                style={{ background: color }}
+                onClick={() => update({ color })}
+              />
+            ))}
+          </div>
+          <div className={styles.buttons}>
+            <button onClick={() => fileInput.current?.click()}>
+              {character.portraitId ? 'Сменить портрет' : 'Портрет'}
+            </button>
+            {character.portraitId && (
+              <button onClick={() => update({ portraitId: null })}>
+                Убрать портрет
+              </button>
+            )}
+          </div>
+          {message && <p role="status">{message}</p>}
+          <input
+            ref={fileInput}
+            type="file"
+            hidden
+            accept={imageTypes.join(',')}
+            aria-label="Файл портрета"
+            onChange={handlePortrait}
           />
-        ))}
-      </div>
-      <div className={styles.buttons}>
-        <button onClick={() => fileInput.current?.click()}>
-          {character.portraitId ? 'Сменить портрет' : 'Портрет'}
-        </button>
-        {character.portraitId && (
-          <button onClick={() => update({ portraitId: null })}>
-            Убрать портрет
-          </button>
-        )}
-      </div>
-      {message && <p role="status">{message}</p>}
-      <input
-        ref={fileInput}
-        type="file"
-        hidden
-        accept={imageTypes.join(',')}
-        aria-label="Файл портрета"
-        onChange={handlePortrait}
-      />
+        </>
+      )}
       <details open={conditions.length > 0 || undefined}>
         <summary>Состояния</summary>
         <div className={styles.conditions}>
           {[...standardConditions, ...customConditions].map((condition) => (
             <button
               key={condition}
+              disabled={!canEdit}
               aria-pressed={conditions.includes(condition)}
               onClick={() => toggleCondition(condition)}
             >
@@ -160,6 +192,7 @@ export function CharacterForm({ character }: { character: Character }) {
         </div>
         <CommitField
           label="Своё состояние"
+          disabled={!canEdit}
           value=""
           maxLength={50}
           onCommit={(text) => {
@@ -173,6 +206,7 @@ export function CharacterForm({ character }: { character: Character }) {
       <CommitField
         label="Заметки"
         multiline
+        disabled={!canEdit}
         maxLength={5000}
         value={character.notes}
         onCommit={(notes) => update({ notes })}

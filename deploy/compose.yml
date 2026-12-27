@@ -6,6 +6,9 @@ services:
     init: true
     restart: unless-stopped
     mem_limit: 200m
+    env_file:
+      - path: app.env
+        required: false
     volumes:
       - app-data:/data
     healthcheck:

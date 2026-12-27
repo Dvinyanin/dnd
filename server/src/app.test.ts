@@ -1,28 +1,43 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join as joinPath } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import {
+  applyAction,
+  createCharacter,
   createPartyState,
   emptyLive,
   type Action,
-  type ClientToServerEvents,
   type ServerToClientEvents,
   type TreeNode,
 } from '@dnd/shared';
-import { io, type Socket } from 'socket.io-client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createAccountStore } from './account-store.ts';
 import { createApp } from './app.ts';
-
-type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
+import { hashPassword } from './password.ts';
+import { setUpSystemUser } from './system-user.ts';
+import {
+  createParty,
+  invite,
+  openSocket,
+  register,
+  send,
+  signInAsSystem,
+  systemUser,
+  type TestSocket,
+  type TestUser,
+} from './test-users.ts';
 
 let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
 let address: string;
-let clients: Client[];
+let clients: TestSocket[];
+let admin: TestUser;
 
 async function start() {
-  app = await createApp({ dataDir });
+  app = await createApp({ dataDir, systemUser });
   address = await app.listen({ host: '127.0.0.1', port: 0 });
+  admin = await signInAsSystem(address);
 }
 
 async function stop() {
@@ -33,7 +48,7 @@ async function stop() {
 
 beforeEach(async () => {
   clients = [];
-  dataDir = await mkdtemp(join(tmpdir(), 'dnd-test-'));
+  dataDir = await mkdtemp(joinPath(tmpdir(), 'dnd-test-'));
   await start();
 });
 
@@ -42,21 +57,8 @@ afterEach(async () => {
   await rm(dataDir, { recursive: true, force: true });
 });
 
-function requestParty(name: unknown) {
-  return fetch(`${address}/api/parties`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name }),
-  });
-}
-
-async function createParty() {
-  const { id } = (await (await requestParty('Party')).json()) as { id: string };
-  return id;
-}
-
-async function connect(partyId: string, userName: string) {
-  const client: Client = io(address, { forceNew: true });
+async function join(user: TestUser, partyId: string) {
+  const client = openSocket(address, user.cookie);
   clients.push(client);
   const onAction = vi.fn<ServerToClientEvents['action']>();
   const onUsers = vi.fn<ServerToClientEvents['users']>();
@@ -66,10 +68,44 @@ async function connect(partyId: string, userName: string) {
   const onShow = vi.fn<ServerToClientEvents['show']>();
   client.on('live', onLive);
   client.on('show', onShow);
-  const user = { id: `user-${userName}`, name: userName };
-  const joined = await client.emitWithAck('join', partyId, user);
-  return { client, user, joined, onAction, onUsers, onLive, onShow };
+  const onChanges = vi.fn<ServerToClientEvents['changes']>();
+  const onRefresh = vi.fn<ServerToClientEvents['refresh']>();
+  client.on('changes', onChanges);
+  client.on('refresh', onRefresh);
+  const clientId = `client-${clients.length}`;
+  const enter = () => client.emitWithAck('join', partyId, clientId);
+  const joined = await enter();
+  return {
+    client,
+    clientId,
+    user,
+    enter,
+    joined,
+    onAction,
+    onUsers,
+    onLive,
+    onShow,
+    onChanges,
+    onRefresh,
+  };
 }
+
+const addMember = async (partyId: string, name: string) =>
+  register(address, await invite(address, admin, partyId), name);
+
+const setMaster = (partyId: string, userId: string, isMaster: boolean) =>
+  send(address, 'PUT', `/api/parties/${partyId}/members/${userId}`, {
+    cookie: admin.cookie,
+    body: { isMaster },
+  });
+
+async function joinAsMaster(partyId: string, name: string) {
+  const user = await addMember(partyId, name);
+  await setMaster(partyId, user.id, true);
+  return join(user, partyId);
+}
+
+const memberOf = ({ id, name }: TestUser) => ({ id, name });
 
 const sheet: TreeNode = {
   id: 'sheet-0001',
@@ -86,19 +122,26 @@ test('health endpoint responds', async () => {
 });
 
 test('a party needs a name', async () => {
-  expect((await requestParty('  ')).status).toBe(400);
+  expect(
+    (
+      await send(address, 'POST', '/api/parties', {
+        cookie: admin.cookie,
+        body: { name: '  ' },
+      })
+    ).status,
+  ).toBe(400);
 });
 
 test('an unknown party cannot be joined', async () => {
-  const { joined } = await connect('missing', 'Ann');
+  const { joined } = await join(admin, 'missing');
   expect(joined).toEqual({ ok: false, error: 'not-found' });
 });
 
 test('an action reaches everyone in the party and nobody else', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
-  const bob = await connect(partyId, 'Bob');
-  const stranger = await connect(await createParty(), 'Eve');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
+  const bob = await joinAsMaster(partyId, 'Bob');
+  const stranger = await join(admin, await createParty(address, admin));
 
   expect(await ann.client.emitWithAck('act', createSheet)).toEqual({
     ok: true,
@@ -108,13 +151,13 @@ test('an action reaches everyone in the party and nobody else', async () => {
     expect(ann.onAction).toHaveBeenCalledWith(
       1,
       createSheet,
-      ann.user,
+      admin.name,
       expect.any(Number),
     );
     expect(bob.onAction).toHaveBeenCalledWith(
       1,
       createSheet,
-      ann.user,
+      admin.name,
       expect.any(Number),
     );
   });
@@ -122,20 +165,20 @@ test('an action reaches everyone in the party and nobody else', async () => {
 });
 
 test('everyone sees who is in the party', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
-  const bob = await connect(partyId, 'Bob');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
+  const bob = await joinAsMaster(partyId, 'Bob');
   const names = () =>
     ann.onUsers.mock.lastCall?.[0].map((user) => user.name) ?? [];
 
-  await vi.waitFor(() => expect(names()).toEqual(['Ann', 'Bob']));
+  await vi.waitFor(() => expect(names()).toEqual(['admin', 'Bob']));
   bob.client.disconnect();
-  await vi.waitFor(() => expect(names()).toEqual(['Ann']));
+  await vi.waitFor(() => expect(names()).toEqual(['admin']));
 });
 
 test('invalid actions are rejected and change nothing', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
   const malformed = { type: 'node.create', name: 'No id' } as never;
 
   expect(await ann.client.emitWithAck('act', malformed)).toEqual({
@@ -149,17 +192,18 @@ test('invalid actions are rejected and change nothing', async () => {
     }),
   ).toEqual({ ok: false, error: 'not-found' });
 
-  const { joined } = await connect(partyId, 'Bob');
+  const { joined } = await joinAsMaster(partyId, 'Bob');
   expect(joined).toEqual({
     ok: true,
     party: { rev: 0, state: createPartyState('Party') },
+    members: expect.any(Array),
   });
 });
 
 test('the server rolls the dice and everyone gets the same result', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
-  const bob = await connect(partyId, 'Bob');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
+  const bob = await joinAsMaster(partyId, 'Bob');
   const dice = { count: 3, sides: 6, modifier: 2 } as const;
   await ann.client.emitWithAck('act', { type: 'dice.roll', dice });
 
@@ -173,7 +217,7 @@ test('the server rolls the dice and everyone gets the same result', async () => 
 });
 
 test('a client cannot send a ready dice result', async () => {
-  const ann = await connect(await createParty(), 'Ann');
+  const ann = await join(admin, await createParty(address, admin));
   const forged = {
     type: 'dice.rolled',
     dice: { count: 1, sides: 20, modifier: 0 },
@@ -186,9 +230,9 @@ test('a client cannot send a ready dice result', async () => {
 });
 
 test('others see what a user is doing, including those who join later', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
-  const bob = await connect(partyId, 'Bob');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
+  const bob = await joinAsMaster(partyId, 'Bob');
   const live = {
     ...emptyLive,
     sheetId: 'sheet-0001',
@@ -196,36 +240,466 @@ test('others see what a user is doing, including those who join later', async ()
   };
   ann.client.emit('live', live);
   await vi.waitFor(() =>
-    expect(bob.onLive).toHaveBeenCalledWith(ann.user.id, live),
+    expect(bob.onLive).toHaveBeenCalledWith(ann.clientId, live),
   );
   expect(ann.onLive).not.toHaveBeenCalled();
 
-  const late = await connect(partyId, 'Late');
+  const late = await joinAsMaster(partyId, 'Late');
   await vi.waitFor(() =>
-    expect(late.onLive).toHaveBeenCalledWith(ann.user.id, live),
+    expect(late.onLive).toHaveBeenCalledWith(ann.clientId, live),
   );
 });
 
 test('a sheet can be shown to everyone else', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
-  const bob = await connect(partyId, 'Bob');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
+  const bob = await joinAsMaster(partyId, 'Bob');
+  await ann.client.emitWithAck('act', createSheet);
   ann.client.emit('show', 'sheet-0001');
   await vi.waitFor(() => expect(bob.onShow).toHaveBeenCalledWith('sheet-0001'));
   expect(ann.onShow).not.toHaveBeenCalled();
 });
 
 test('a party survives a server restart', async () => {
-  const partyId = await createParty();
-  const ann = await connect(partyId, 'Ann');
+  const partyId = await createParty(address, admin);
+  const ann = await join(admin, partyId);
   await ann.client.emitWithAck('act', createSheet);
 
   await stop();
   await start();
 
-  const { joined } = await connect(partyId, 'Ann');
+  const { joined } = await join(admin, partyId);
   expect(joined).toEqual({
     ok: true,
     party: { rev: 1, state: { ...createPartyState('Party'), nodes: [sheet] } },
+    members: [{ ...memberOf(admin), isOwner: true, isMaster: true }],
   });
+});
+
+const post = (path: string, user?: TestUser, body?: unknown) =>
+  send(address, 'POST', path, {
+    cookie: user?.cookie ?? '',
+    ...(body !== undefined && { body }),
+  });
+
+test('nothing but signing in works without an account', async () => {
+  const partyId = await createParty(address, admin);
+  const requests: [string, string][] = [
+    ['GET', '/api/parties'],
+    ['POST', '/api/parties'],
+    ['POST', '/api/parties/import'],
+    ['GET', `/api/parties/${partyId}/export`],
+    ['POST', `/api/parties/${partyId}/images`],
+    ['POST', `/api/parties/${partyId}/mcp`],
+    ['POST', '/api/invites'],
+    ['GET', '/api/images/missing'],
+    ['PUT', '/api/me/name'],
+  ];
+  for (const [method, path] of requests) {
+    expect((await send(address, method, path)).status, path).toBe(401);
+  }
+
+  const client = openSocket(address, 'dnd_session=forged');
+  clients.push(client);
+  const onError = vi.fn<(error: Error) => void>();
+  client.on('connect_error', onError);
+  await vi.waitFor(() => expect(onError).toHaveBeenCalled());
+  expect(onError.mock.lastCall?.[0].message).toBe('unauthorized');
+});
+
+test('the session cookie is closed to scripts and to other sites', async () => {
+  const response = await post('/api/sign-in', undefined, systemUser);
+  const cookie = response.headers.get('set-cookie');
+  expect(cookie).toContain('HttpOnly');
+  expect(cookie).toContain('SameSite=Lax');
+  const wrong = { ...systemUser, password: 'wrong-password' };
+  expect((await post('/api/sign-in', undefined, wrong)).status).toBe(401);
+  const unknown = { ...systemUser, login: 'nobody' };
+  expect((await post('/api/sign-in', undefined, unknown)).status).toBe(401);
+});
+
+test('an invite to the site works once and gives no party', async () => {
+  const partyId = await createParty(address, admin);
+  const token = await invite(address, admin);
+  const ann = await register(address, token, 'Анна');
+  expect(ann.name).toBe('Анна');
+
+  const parties = await send(address, 'GET', '/api/parties', ann);
+  expect(await parties.json()).toEqual([]);
+  expect((await join(ann, partyId)).joined).toEqual({
+    ok: false,
+    error: 'not-found',
+  });
+
+  const account = { login: 'other', name: 'Other', password: 'password' };
+  const again = { ...account, invite: token };
+  expect((await post('/api/register', undefined, again)).status).toBe(410);
+
+  const taken = {
+    ...account,
+    login: 'АННА',
+    invite: await invite(address, ann),
+  };
+  expect((await post('/api/register', undefined, taken)).status).toBe(409);
+  const fixed = { ...taken, login: 'other' };
+  expect((await post('/api/register', undefined, fixed)).status).toBe(200);
+});
+
+test('a party invite adds a player, with an account or without', async () => {
+  const partyId = await createParty(address, admin);
+  const bob = await addMember(partyId, 'Bob');
+  const ann = await register(address, await invite(address, admin), 'Ann');
+  const token = await invite(address, admin, partyId);
+  expect(
+    await (await post(`/api/invites/${token}/accept`, ann)).json(),
+  ).toEqual({ partyId });
+  expect((await post(`/api/invites/${token}/accept`, ann)).status).toBe(410);
+
+  const { joined } = await join(ann, partyId);
+  expect(joined.ok && joined.members).toEqual([
+    { ...memberOf(admin), isOwner: true, isMaster: true },
+    { ...memberOf(bob), isOwner: false, isMaster: false },
+    { ...memberOf(ann), isOwner: false, isMaster: false },
+  ]);
+});
+
+test('a game master cannot invite, change roles or remove members', async () => {
+  const partyId = await createParty(address, admin);
+  const bob = await addMember(partyId, 'Bob');
+  await setMaster(partyId, bob.id, true);
+  const path = `/api/parties/${partyId}`;
+  const { cookie } = bob;
+  expect((await post(`${path}/invites`, bob)).status).toBe(403);
+  const body = { isMaster: false };
+  const member = `${path}/members/${admin.id}`;
+  expect((await send(address, 'PUT', member, { cookie, body })).status).toBe(
+    403,
+  );
+  expect((await send(address, 'DELETE', member, { cookie })).status).toBe(403);
+});
+
+test('the owner can stop being a game master and return', async () => {
+  const partyId = await createParty(address, admin);
+  const owner = await join(admin, partyId);
+  await owner.client.emitWithAck('act', createSheet);
+
+  await setMaster(partyId, admin.id, false);
+  await vi.waitFor(() => expect(owner.onRefresh).toHaveBeenCalledTimes(1));
+  const asPlayer = await owner.enter();
+  expect(asPlayer.ok && asPlayer.party.state.nodes).toEqual([]);
+
+  await setMaster(partyId, admin.id, true);
+  await vi.waitFor(() => expect(owner.onRefresh).toHaveBeenCalledTimes(2));
+  const asMaster = await owner.enter();
+  expect(asMaster.ok && asMaster.party.state.nodes).toEqual([sheet]);
+});
+
+function createTemplate(id: string) {
+  const { initiative, locked, place, ...profile } = createCharacter(
+    id,
+    'enemy',
+  );
+  void [initiative, locked, place];
+  return { ...profile, name: 'Secret wolf' };
+}
+
+const createGoblin = (id: string, sheetId: string): Action => ({
+  type: 'character.create',
+  character: {
+    ...createCharacter(id, 'enemy'),
+    name: `Secret ${id}`,
+    place: { sheetId, x: 5, y: 5 },
+  },
+});
+
+test('a player never receives anything from a closed sheet', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const player = await join(await addMember(partyId, 'Bob'), partyId);
+  const received: unknown[] = [];
+  player.client.onAny((...args: unknown[]) => received.push(args));
+  const actAll = async (...actions: Action[]) => {
+    for (const action of actions) {
+      expect(await master.client.emitWithAck('act', action)).toEqual({
+        ok: true,
+      });
+    }
+  };
+
+  await actAll(
+    { ...createSheet, name: 'Secret cave' },
+    createGoblin('goblin-01', sheet.id),
+    {
+      type: 'drawing.add',
+      sheetId: sheet.id,
+      drawing: {
+        id: 'drawing-1',
+        kind: 'text',
+        x: 1,
+        y: 1,
+        color: '#ffffff',
+        text: 'Secret trap',
+      },
+    },
+    { type: 'character.damage', ids: ['goblin-01'], amount: 3 },
+    { type: 'combat.start', ids: ['goblin-01'] },
+    { type: 'combat.rollInitiative', ids: ['goblin-01'] },
+    {
+      type: 'template.create',
+      template: createTemplate('template-1'),
+    },
+  );
+  master.client.emit('live', {
+    ...emptyLive,
+    sheetId: sheet.id,
+    drag: [{ id: 'goblin-01', x: 7, y: 7 }],
+  });
+  await vi.waitFor(() => expect(player.onLive).toHaveBeenCalled());
+  expect(player.onLive).toHaveBeenCalledWith(master.clientId, emptyLive);
+  expect(JSON.stringify(received)).not.toMatch(/Secret|goblin|sheet-0001/);
+
+  const late = await player.enter();
+  expect(JSON.stringify(late)).not.toMatch(/Secret|goblin|sheet-0001/);
+
+  await actAll({ type: 'node.setOpen', id: sheet.id, open: true });
+  await vi.waitFor(() =>
+    expect(player.onChanges.mock.lastCall?.[1]).toMatchObject({
+      nodes: [{ name: 'Secret cave' }],
+      characters: [{ hp: 7 }],
+      combat: { participantIds: ['goblin-01'] },
+    }),
+  );
+  await vi.waitFor(() =>
+    expect(player.onLive.mock.lastCall?.[1].sheetId).toBe(sheet.id),
+  );
+});
+
+test('the state a player collects matches what the server sends anew', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const player = await join(bob, partyId);
+  if (!player.joined.ok) throw new Error('Not joined');
+  let { party } = player.joined;
+  player.client.on('action', (rev, action, author, time) => {
+    expect(rev).toBe(party.rev + 1);
+    party = { rev, state: applyAction(party.state, action, { author, time }) };
+  });
+  player.client.on('changes', (rev, changes) => {
+    expect(rev).toBe(party.rev + 1);
+    party = { rev, state: { ...party.state, ...changes } };
+  });
+
+  const closed = { ...createSheet, id: 'sheet-0002' };
+  const open = (id: string, value: boolean): Action => ({
+    type: 'node.setOpen',
+    id,
+    open: value,
+  });
+  const actions: Action[] = [
+    { ...createSheet, id: 'folder-01', kind: 'directory' },
+    { ...createSheet, parentId: 'folder-01' },
+    closed,
+    open(sheet.id, true),
+    createGoblin('goblin-01', sheet.id),
+    createGoblin('goblin-02', closed.id),
+    {
+      type: 'character.create',
+      character: createCharacter('hero-001', 'hero'),
+    },
+    { type: 'character.assign', ids: ['hero-001'], playerId: bob.id },
+    { type: 'combat.start', ids: ['goblin-01', 'goblin-02', 'hero-001'] },
+    { type: 'combat.rollInitiative', ids: ['goblin-02'] },
+    { type: 'combat.turn', step: 1 },
+    { type: 'character.damage', ids: ['goblin-01'], amount: 1 },
+    { type: 'character.damage', ids: ['goblin-02'], amount: 1 },
+    { type: 'dice.roll', dice: { count: 1, sides: 6, modifier: 0 } },
+    {
+      type: 'character.place',
+      sheetId: sheet.id,
+      places: [{ id: 'goblin-02', x: 1, y: 1 }],
+    },
+    {
+      type: 'character.place',
+      sheetId: closed.id,
+      places: [{ id: 'hero-001', x: 1, y: 1 }],
+    },
+    { type: 'node.move', id: closed.id, parentId: null, beforeId: 'folder-01' },
+    open(closed.id, true),
+    open(sheet.id, false),
+    { type: 'node.delete', id: closed.id },
+  ];
+  for (const action of actions) {
+    expect(await master.client.emitWithAck('act', action)).toEqual({
+      ok: true,
+    });
+  }
+  await vi.waitFor(() => expect(party.rev).toBe(actions.length));
+  const fresh = await player.enter();
+  expect(fresh.ok && fresh.party).toEqual(party);
+});
+
+test('a player changes only assigned characters', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const player = await join(bob, partyId);
+  const setUp: Action[] = [
+    createSheet,
+    { type: 'node.setOpen', id: sheet.id, open: true },
+    createGoblin('goblin-01', sheet.id),
+    createGoblin('hero-0001', sheet.id),
+    { type: 'character.assign', ids: ['hero-0001'], playerId: bob.id },
+  ];
+  for (const action of setUp) await master.client.emitWithAck('act', action);
+
+  const allowed: Action[] = [
+    { type: 'character.damage', ids: ['hero-0001'], amount: 2 },
+    {
+      type: 'character.update',
+      ids: ['hero-0001'],
+      changes: { notes: 'Potion', conditions: ['Prone'] },
+    },
+    {
+      type: 'character.place',
+      sheetId: sheet.id,
+      places: [{ id: 'hero-0001', x: 10, y: 10 }],
+    },
+    { type: 'dice.roll', dice: { count: 1, sides: 20, modifier: 0 } },
+  ];
+  for (const action of allowed) {
+    expect(await player.client.emitWithAck('act', action)).toEqual({
+      ok: true,
+    });
+  }
+  const forbidden: Action[] = [
+    { type: 'character.damage', ids: ['hero-0001', 'goblin-01'], amount: 2 },
+    { type: 'character.update', ids: ['hero-0001'], changes: { maxHp: 99 } },
+    {
+      type: 'character.place',
+      sheetId: sheet.id,
+      places: [{ id: 'goblin-01', x: 10, y: 10 }],
+    },
+    { type: 'node.setOpen', id: sheet.id, open: false },
+    { type: 'character.assign', ids: ['goblin-01'], playerId: bob.id },
+    { type: 'drawing.clear', sheetId: sheet.id },
+    { type: 'combat.start', ids: ['hero-0001'] },
+  ];
+  for (const action of forbidden) {
+    expect(await player.client.emitWithAck('act', action)).toEqual({
+      ok: false,
+      error: 'forbidden',
+    });
+  }
+
+  const path = `/api/parties/${partyId}`;
+  expect((await send(address, 'GET', `${path}/export`, bob)).status).toBe(403);
+  expect((await post(`${path}/agent-key`, bob)).status).toBe(403);
+});
+
+test('showing a closed sheet opens it, and only a master can do it', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const player = await join(await addMember(partyId, 'Bob'), partyId);
+  await master.client.emitWithAck('act', createSheet);
+
+  player.client.emit('show', sheet.id);
+  await player.client.emitWithAck('act', createSheet);
+  expect(master.onShow).not.toHaveBeenCalled();
+
+  master.client.emit('show', sheet.id);
+  await vi.waitFor(() => expect(player.onShow).toHaveBeenCalledWith(sheet.id));
+  expect(player.onChanges.mock.lastCall?.[1].nodes).toHaveLength(1);
+});
+
+test('a removed player loses the party and the characters', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const bob = await addMember(partyId, 'Bob');
+  const player = await join(bob, partyId);
+  await master.client.emitWithAck('act', createSheet);
+  await master.client.emitWithAck('act', createGoblin('hero-0001', sheet.id));
+  const ids = ['hero-0001'];
+  const assign = { type: 'character.assign', ids, playerId: bob.id } as const;
+  await master.client.emitWithAck('act', assign);
+
+  const path = `/api/parties/${partyId}/members/${bob.id}`;
+  await send(address, 'DELETE', path, { cookie: admin.cookie });
+  await vi.waitFor(() => expect(player.onRefresh).toHaveBeenCalled());
+  expect(await player.enter()).toEqual({ ok: false, error: 'not-found' });
+  const again = await master.enter();
+  expect(again.ok && again.party.state.characters[0]?.playerId).toBeUndefined();
+});
+
+test('signing out and a new password close open pages', async () => {
+  const partyId = await createParty(address, admin);
+  const bob = await addMember(partyId, 'Bob');
+  const signIn = (password: string) =>
+    post('/api/sign-in', undefined, { login: 'bob', password });
+  const other = await signIn('password');
+  const cookie = other.headers.get('set-cookie')?.split(';')[0] ?? '';
+  const first = await join(bob, partyId);
+  const second = await join({ ...bob, cookie }, partyId);
+
+  const body = { current: 'password', password: 'new-password' };
+  await send(address, 'PUT', '/api/me/password', { ...bob, body });
+  await vi.waitFor(() => expect(second.client.connected).toBe(false));
+  expect(first.client.connected).toBe(true);
+  expect((await signIn('password')).status).toBe(401);
+  expect((await signIn('new-password')).status).toBe(200);
+
+  await post('/api/sign-out', bob);
+  await vi.waitFor(() => expect(first.client.connected).toBe(false));
+});
+
+test('parties made before accounts go to the system user', async () => {
+  const partyId = await createParty(address, admin);
+  await stop();
+  const db = new DatabaseSync(joinPath(dataDir, 'dnd.sqlite'));
+  db.exec('DROP TABLE members');
+  db.close();
+  await start();
+  const parties = await send(address, 'GET', '/api/parties', admin);
+  expect(await parties.json()).toEqual([
+    { id: partyId, name: 'Party', isOwner: true, isMaster: true },
+  ]);
+});
+
+test('the password of the system user comes from the settings', async () => {
+  await stop();
+  app = await createApp({
+    dataDir,
+    systemUser: { login: 'root', password: 'other-password' },
+  });
+  address = await app.listen({ host: '127.0.0.1', port: 0 });
+  const old = await send(address, 'GET', '/api/parties', admin);
+  expect(old.status).toBe(401);
+  const body = { login: 'root', password: 'other-password' };
+  expect((await post('/api/sign-in', undefined, body)).status).toBe(200);
+});
+
+test('the system user can be set by a hash and stays signed in', async () => {
+  const passwordHash = await hashPassword('hashed-password');
+  const restart = async (hash: string) => {
+    await stop();
+    app = await createApp({
+      dataDir,
+      systemUser: { login: 'admin', passwordHash: hash },
+    });
+    address = await app.listen({ host: '127.0.0.1', port: 0 });
+  };
+  await restart(passwordHash);
+  const body = { login: 'admin', password: 'hashed-password' };
+  const signedIn = await post('/api/sign-in', undefined, body);
+  const cookie = signedIn.headers.get('set-cookie')?.split(';')[0] ?? '';
+  await restart(passwordHash);
+  const parties = await send(address, 'GET', '/api/parties', { cookie });
+  expect(parties.status).toBe(200);
+
+  const db = new DatabaseSync(':memory:');
+  const wrong = { login: 'admin', passwordHash: 'x' };
+  await expect(setUpSystemUser(createAccountStore(db), wrong)).rejects.toThrow(
+    'ADMIN_PASSWORD_HASH',
+  );
+  db.close();
 });

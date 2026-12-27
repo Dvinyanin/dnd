@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createApp } from './app.ts';
 import { createImageStore } from './image-store.ts';
+import { systemUser } from './test-users.ts';
 
 const imageLimits = { fileBytes: 1000, partyBytes: 1500, totalBytes: 2000 };
 
@@ -14,10 +15,17 @@ const png = (size: number) =>
 
 let dataDir: string;
 let app: Awaited<ReturnType<typeof createApp>>;
+let cookie: string;
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'dnd-test-'));
-  app = await createApp({ dataDir, imageLimits });
+  app = await createApp({ dataDir, imageLimits, systemUser });
+  const signedIn = await app.inject({
+    method: 'POST',
+    url: '/api/sign-in',
+    payload: systemUser,
+  });
+  cookie = String(signedIn.headers['set-cookie']).split(';')[0] ?? '';
 });
 
 afterEach(async () => {
@@ -29,6 +37,7 @@ async function createParty() {
   const response = await app.inject({
     method: 'POST',
     url: '/api/parties',
+    headers: { cookie },
     payload: { name: 'Party' },
   });
   return response.json<{ id: string }>().id;
@@ -38,7 +47,7 @@ function upload(partyId: string, payload: Buffer) {
   return app.inject({
     method: 'POST',
     url: `/api/parties/${partyId}/images`,
-    headers: { 'Content-Type': 'image/png' },
+    headers: { cookie, 'Content-Type': 'image/png' },
     payload,
   });
 }
@@ -48,7 +57,10 @@ test('an uploaded image can be downloaded', async () => {
   expect(uploaded.statusCode).toBe(201);
 
   const { id } = uploaded.json<{ id: string }>();
-  const downloaded = await app.inject(`/api/images/${id}`);
+  const downloaded = await app.inject({
+    url: `/api/images/${id}`,
+    headers: { cookie },
+  });
   expect(downloaded.headers['content-type']).toBe('image/png');
   expect(downloaded.rawPayload).toEqual(png(500));
 });
@@ -106,7 +118,9 @@ test('the server stops right after sending an image', async () => {
   const uploaded = await upload(await createParty(), png(500));
   const { id } = uploaded.json<{ id: string }>();
   const address = await app.listen({ host: '127.0.0.1', port: 0 });
-  await (await fetch(`${address}/api/images/${id}`)).arrayBuffer();
+  await (
+    await fetch(`${address}/api/images/${id}`, { headers: { cookie } })
+  ).arrayBuffer();
 
   const start = performance.now();
   await app.close();

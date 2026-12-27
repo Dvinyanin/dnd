@@ -78,3 +78,12 @@ test('image ids are replaced in maps and portraits', () => {
   expect(replaced.characters[0]?.portraitId).toBe('new-00002');
   expect(replaceImageIds(state, new Map())).toEqual(state);
 });
+
+test('a file keeps open sheets but not the players of characters', () => {
+  const [sheet, ...nodes] = state.nodes;
+  const [hero] = state.characters;
+  if (!sheet || !hero) throw new Error('No test data');
+  const opened = { nodes: [{ ...sheet, open: true as const }, ...nodes] };
+  const assigned = { characters: [{ ...hero, playerId: 'user-0001' }] };
+  expect(read({ ...opened, ...assigned })).toEqual({ ...state, ...opened });
+});

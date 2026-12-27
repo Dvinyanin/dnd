@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { canControl } from '@dnd/shared';
+import { useSession } from '../account/session.ts';
 import { AgentPanel } from '../agent/AgentPanel.tsx';
 import { BestiaryPanel } from '../bestiary/BestiaryPanel.tsx';
 import { CenteredCard } from '../CenteredCard.tsx';
 import { CharacterPanel } from '../characters/CharacterPanel.tsx';
 import { CombatPanel } from '../combat/CombatPanel.tsx';
-import { CopyButton } from '../CopyButton.tsx';
 import { DicePanel } from '../dice/DicePanel.tsx';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
-import { saveRecentParty } from '../storage.ts';
 import { UpdatedAt } from '../UpdatedAt.tsx';
 import { canFollow } from './follow.ts';
+import { MembersPanel } from './MembersPanel.tsx';
 import { NameInput } from './NameInput.tsx';
 import {
   initialView,
@@ -22,25 +23,26 @@ import {
   type SendLive,
 } from './party-connection.ts';
 import { PartyContext, type PartyContextValue } from './party-context.ts';
-import { PartyHeader, panels, type Panel } from './PartyHeader.tsx';
+import {
+  masterPanels,
+  PartyHeader,
+  panels,
+  type Panel,
+} from './PartyHeader.tsx';
 import styles from './PartyPage.module.css';
 import { SheetTree } from './SheetTree.tsx';
 
-type PartyPageProps = {
-  partyId: string;
-  userName: string;
-  onChangeName: () => void;
-};
-
 const errorTexts: Record<ActionError, string> = {
   invalid: 'Так сделать нельзя.',
+  forbidden: 'Это может делать только мастер.',
   limit: 'В партии слишком много данных. Удалите лишнее.',
   'not-found': 'Этого уже нет: кто-то удалил или переместил.',
   'not-joined': 'Связь с партией потеряна. Обновите страницу.',
   offline: 'Нет связи с сервером, изменение не сохранено.',
 };
 
-export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
+export function PartyPage({ partyId }: { partyId: string }) {
+  const { user } = useSession();
   const [view, setView] = useState<PartyView>(initialView);
   const [selectedSheetId, setSelectedSheetId] = useState<string | null>(
     () => location.hash.slice(1) || null,
@@ -75,10 +77,10 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
       setFollowingId(null);
       setSelectedSheetId(shownId);
     };
-    const current = openParty(partyId, userName, setView, handleShow);
+    const current = openParty(partyId, setView, handleShow);
     connection.current = current;
     return () => current.close();
-  }, [partyId, userName]);
+  }, [partyId]);
 
   useEffect(() => {
     connection.current?.sendLive({ sheetId, followingId });
@@ -91,10 +93,8 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
   }, [selectedSheetId]);
 
   useEffect(() => {
-    if (!partyName) return;
-    document.title = partyName;
-    saveRecentParty({ id: partyId, name: partyName });
-  }, [partyId, partyName]);
+    if (partyName) document.title = partyName;
+  }, [partyName]);
 
   const act = useCallback<SendAction>(
     (action, onSettled) => connection.current?.act(action, onSettled) ?? false,
@@ -108,7 +108,10 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
   if (view.status === 'not-found') {
     return (
       <CenteredCard title="Партия не найдена">
-        <p>Проверьте ссылку: возможно, она скопирована не полностью.</p>
+        <p>
+          Такой партии нет, или вас в неё не приглашали. Приглашение может дать
+          её владелец.
+        </p>
         <a href="/">На главную</a>
       </CenteredCard>
     );
@@ -122,6 +125,12 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
     );
   }
 
+  const isMaster = view.members.some(
+    (member) => member.id === user.id && member.isMaster,
+  );
+  const shownPanel =
+    panel && (isMaster || !masterPanels.includes(panel)) ? panel : null;
+
   const stopFollowing = () => setFollowingId(null);
 
   const handleSelectSheet = (id: string) => {
@@ -131,6 +140,11 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
 
   const context: PartyContextValue = {
     partyId,
+    userId: user.id,
+    isMaster,
+    canControl: (character) =>
+      canControl(character, { userId: user.id, isMaster }),
+    members: view.members,
     state,
     users: view.users,
     lives: view.lives,
@@ -172,6 +186,8 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
                 }}
                 onCancel={() => setRenaming(false)}
               />
+            ) : !isMaster ? (
+              <h1>{state.name}</h1>
             ) : (
               <h1>
                 <button
@@ -183,21 +199,20 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
                 </button>
               </h1>
             )}
-            <CopyButton
-              text={`${location.origin}/p/${partyId}`}
-              label="Скопировать ссылку"
-            />
-            <a
-              href={`/api/parties/${partyId}/export`}
-              download
-              title="Сохранить листы, карты и персонажей в файл"
-            >
-              Скачать партию
-            </a>
+            {isMaster && (
+              <a
+                href={`/api/parties/${partyId}/export`}
+                download
+                title="Сохранить листы, карты и персонажей в файл"
+              >
+                Скачать партию
+              </a>
+            )}
           </header>
 
           <SheetTree
             nodes={state.nodes}
+            isMaster={isMaster}
             selectedId={selectedSheetId}
             onSelect={handleSelectSheet}
             onAction={act}
@@ -206,22 +221,20 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
           <footer className={styles.users}>
             <h2>{view.status === 'online' ? 'В партии' : 'Нет связи…'}</h2>
             <ul>
-              {view.users.map((user) => (
-                <li key={user.id}>
-                  <span>{user.name}</span>
-                  {user.id === selfId ? (
-                    <button onClick={onChangeName}>сменить имя</button>
-                  ) : (
+              {view.users.map(({ id, name }) => (
+                <li key={id}>
+                  <span>{name}</span>
+                  {id !== selfId && (
                     <button
-                      aria-label={`Следить за экраном: ${user.name}`}
-                      aria-pressed={user.id === followingId}
+                      aria-label={`Следить за экраном: ${name}`}
+                      aria-pressed={id === followingId}
                       title="Видеть то же, что видит этот участник"
-                      disabled={!canFollow(view.lives, selfId, user.id)}
+                      disabled={!canFollow(view.lives, selfId, id)}
                       onClick={() =>
-                        setFollowingId(user.id === followingId ? null : user.id)
+                        setFollowingId(id === followingId ? null : id)
                       }
                     >
-                      {user.id === followingId ? 'не следить' : 'следить'}
+                      {id === followingId ? 'не следить' : 'следить'}
                     </button>
                   )}
                 </li>
@@ -235,9 +248,11 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
           <PartyHeader
             title={sheet?.name ?? ''}
             followedName={followedUser?.name ?? null}
-            canShow={sheet !== undefined && view.users.length > 1}
+            isMaster={isMaster}
+            canShow={isMaster && sheet !== undefined && view.users.length > 1}
+            isOpen={sheet?.open ?? false}
             hasMap={sheet?.map !== undefined}
-            panel={panel}
+            panel={shownPanel}
             onPanelChange={setPanel}
             onShow={() => sheetId && connection.current?.show(sheetId)}
             onStopFollowing={stopFollowing}
@@ -247,21 +262,26 @@ export function PartyPage({ partyId, userName, onChangeName }: PartyPageProps) {
               <SheetView
                 key={sheet.id}
                 sheet={sheet}
-                panelOpen={panel === 'map'}
+                panelOpen={shownPanel === 'map'}
                 onOpenPanel={() => setPanel('map')}
               />
             ) : (
               <p className={styles.empty}>
-                Выберите лист слева или создайте новый.
+                {isMaster
+                  ? 'Выберите лист слева или создайте новый.'
+                  : state.nodes.length > 0
+                    ? 'Выберите лист слева.'
+                    : 'Мастер ещё не открыл ни одного листа.'}
               </p>
             )}
-            {panel !== null && panel !== 'map' && (
-              <SidePanel label={panels[panel]}>
-                {panel === 'characters' && <CharacterPanel />}
-                {panel === 'bestiary' && <BestiaryPanel />}
-                {panel === 'combat' && <CombatPanel />}
-                {panel === 'dice' && <DicePanel />}
-                {panel === 'agent' && <AgentPanel />}
+            {shownPanel !== null && shownPanel !== 'map' && (
+              <SidePanel label={panels[shownPanel]}>
+                {shownPanel === 'characters' && <CharacterPanel />}
+                {shownPanel === 'bestiary' && <BestiaryPanel />}
+                {shownPanel === 'combat' && <CombatPanel />}
+                {shownPanel === 'dice' && <DicePanel />}
+                {shownPanel === 'members' && <MembersPanel />}
+                {shownPanel === 'agent' && <AgentPanel />}
               </SidePanel>
             )}
           </div>

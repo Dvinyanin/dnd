@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/index.ts",
     "start": "node src/index.ts",
+    "hash-password": "node src/hash-password.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {

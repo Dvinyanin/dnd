@@ -20,7 +20,7 @@ type SheetViewProps = {
 };
 
 export function SheetView({ sheet, panelOpen, onOpenPanel }: SheetViewProps) {
-  const { partyId, act } = useParty();
+  const { partyId, isMaster, act } = useParty();
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<UploadError | null>(null);
@@ -70,10 +70,14 @@ export function SheetView({ sheet, panelOpen, onOpenPanel }: SheetViewProps) {
       ) : (
         <div className={styles.empty}>
           <p>На этом листе ещё нет карты.</p>
-          <button disabled={uploading} onClick={chooseFile}>
-            Загрузить картинку
-          </button>
-          <p>Или попросите агента нарисовать схему: панель «Агент».</p>
+          {isMaster && (
+            <>
+              <button disabled={uploading} onClick={chooseFile}>
+                Загрузить картинку
+              </button>
+              <p>Или попросите агента нарисовать схему: панель «Агент».</p>
+            </>
+          )}
         </div>
       )}
     </div>

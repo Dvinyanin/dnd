@@ -5,6 +5,10 @@ const paths = {
   addDirectory: 'M8 12.75H1.75V3.5h4.5l1.5 1.75h6.5V8 M12 9.5v5 M9.5 12h5',
   rename: 'M2.5 13.5l.75-3 7.75-7.75 2.25 2.25-7.75 7.75z',
   remove: 'M4 4l8 8 M12 4l-8 8',
+  opened:
+    'M1.5 8S4 3.75 8 3.75 14.5 8 14.5 8 12 12.25 8 12.25 1.5 8 1.5 8z M10 8a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  closed:
+    'M1.5 8S4 3.75 8 3.75 14.5 8 14.5 8 12 12.25 8 12.25 1.5 8 1.5 8z M3 13.5l10-11',
 };
 
 export function TreeIcon({ name }: { name: keyof typeof paths }) {

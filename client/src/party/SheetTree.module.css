@@ -96,6 +96,19 @@
   color: var(--text);
 }
 
+.visibility {
+  display: flex;
+  padding: 6px 5px;
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.row .visibility[aria-pressed='true'] {
+  border-color: transparent;
+  color: var(--accent);
+  opacity: 1;
+}
+
 @media (hover: none) {
   .tools {
     display: flex;
