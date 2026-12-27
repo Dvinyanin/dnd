@@ -7,6 +7,7 @@ type CommitFieldProps = {
   multiline?: boolean;
   number?: boolean;
   maxLength?: number;
+  placeholder?: string;
   disabled?: boolean;
   onCommit: (value: string) => void;
 };
@@ -18,6 +19,7 @@ export function CommitField({
   multiline = false,
   number = false,
   maxLength,
+  placeholder,
   disabled = false,
   onCommit,
 }: CommitFieldProps) {
@@ -35,6 +37,7 @@ export function CommitField({
   const props = {
     value: draft ?? value,
     maxLength,
+    placeholder,
     disabled,
     'aria-label': hideLabel ? label : undefined,
     onChange: (event: { target: { value: string } }) =>

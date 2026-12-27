@@ -1,13 +1,6 @@
-import type { Monster } from '@dnd/shared';
+import { loadOnce } from '../load-once.ts';
 
-let loading: Promise<Monster[]> | null = null;
-
-export function loadBestiary(): Promise<Monster[]> {
-  loading ??= import('@dnd/shared/bestiary')
-    .then(({ bestiary }) => bestiary)
-    .catch((error: unknown) => {
-      loading = null;
-      throw error;
-    });
-  return loading;
-}
+export const loadBestiary = loadOnce(async () => {
+  const { bestiary } = await import('@dnd/shared/bestiary');
+  return bestiary;
+});

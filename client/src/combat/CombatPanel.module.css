@@ -96,3 +96,62 @@
   padding: 4px;
   color: var(--muted);
 }
+
+.squad {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.squad ul,
+.defeated {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squad ul {
+  padding-left: 12px;
+}
+
+.setupRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.setupRow label {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.setupRow small {
+  color: var(--muted);
+}
+
+.setupRow button {
+  flex: none;
+  padding: 2px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.setupRow button[aria-pressed='true'] {
+  color: var(--accent);
+}
+
+.defeated li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.character .surprised,
+.notice {
+  color: var(--accent);
+}

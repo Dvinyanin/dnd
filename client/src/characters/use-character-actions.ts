@@ -6,6 +6,8 @@ export function useCharacterActions(characters: Character[]) {
   const { state, act, select } = useParty();
   const ids = characters.map(({ id }) => id);
   const allLocked = characters.every(({ locked }) => locked);
+  const hideable = characters.filter(({ playerId }) => !playerId);
+  const allHidden = hideable.every(({ hidden }) => hidden);
 
   const add = (created: Character[]) => {
     for (const character of created) {
@@ -17,6 +19,8 @@ export function useCharacterActions(characters: Character[]) {
   return {
     add,
     allLocked,
+    allHidden,
+    canHide: hideable.length > 0,
 
     copy() {
       const names = state.characters.map(({ name }) => name);
@@ -32,6 +36,15 @@ export function useCharacterActions(characters: Character[]) {
     toggleLock() {
       const changes = { locked: !allLocked };
       act({ type: 'character.update', ids, changes });
+    },
+
+    toggleHidden() {
+      const hideableIds = hideable.map(({ id }) => id);
+      act({
+        type: 'character.setHidden',
+        ids: hideableIds,
+        hidden: !allHidden,
+      });
     },
 
     resize(sizeFeet: number) {

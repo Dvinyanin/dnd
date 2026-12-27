@@ -114,6 +114,36 @@ test('a throw takes dice from rolls and initiative but not from damage', () => {
   ]);
 });
 
+test('a throw shows both dice of an advantage and all the dice of damage', () => {
+  const check = (
+    dice: { sides: number; results: number[] }[],
+    dropped?: number,
+  ): LogEntry => ({
+    ...base,
+    kind: 'check',
+    characterName: 'Elf',
+    title: 'Stealth',
+    dice,
+    bonus: 3,
+    ...(dropped !== undefined && { dropped }),
+  });
+  const d20 = check([{ sides: 20, results: [15] }], 4);
+  expect(createThrow([d20])?.dice).toEqual([
+    { shape: 'd20', value: 15 },
+    { shape: 'd20', value: 4, isDropped: true },
+  ]);
+  const damage = check([
+    { sides: 8, results: [2, 7] },
+    { sides: 4, results: [1] },
+  ]);
+  expect(createThrow([damage])?.dice.map(({ shape }) => shape)).toEqual([
+    'd8',
+    'd8',
+    'd4',
+  ]);
+  expect(createThrow([check([])])).toBeNull();
+});
+
 test('any number of dice fits into the window', () => {
   for (const count of [1, 2, 7, 50, 100]) {
     const dice = Array.from({ length: count }, () => ({

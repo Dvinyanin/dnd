@@ -36,9 +36,19 @@ export function copyCharacter(source: Character, names: string[]): Character {
 }
 
 export function toTemplate(character: Character): CharacterTemplate {
-  const { initiative, locked, place, groupId, playerId, ...profile } =
-    character;
+  const {
+    initiative,
+    locked,
+    place,
+    groupId,
+    playerId,
+    hidden,
+    squad,
+    experience,
+    ...profile
+  } = character;
   void [initiative, locked, place, groupId, playerId];
+  void [hidden, squad, experience];
   return {
     ...profile,
     id: createId(),

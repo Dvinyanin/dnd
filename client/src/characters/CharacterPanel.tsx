@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import {
-  getNextName,
-  roleNames,
-  roles,
-  type Character,
-  type Role,
-} from '@dnd/shared';
+import { useEffect, useRef, useState } from 'react';
+import { getNextName, roleNames, roles, type Role } from '@dnd/shared';
 import { useParty } from '../party/party-context.ts';
 import { Avatar } from './Avatar.tsx';
 import { CharacterForm } from './CharacterForm.tsx';
+import { CharacterList } from './CharacterList.tsx';
 import {
   createCharacter,
   fromTemplate,
@@ -16,31 +11,32 @@ import {
 } from './character-tools.ts';
 import styles from './characters.module.css';
 import { setDragSource } from './drag-data.ts';
-import { HpBar } from './HpBar.tsx';
+import { ExperienceForm } from './ExperienceForm.tsx';
 import { HpControls } from './HpControls.tsx';
+import { SquadSelect } from './SquadSelect.tsx';
 import { useCharacterActions } from './use-character-actions.ts';
 
 export function CharacterPanel() {
-  const {
-    state,
-    sheetId,
-    isMaster,
-    canControl,
-    selectedIds,
-    propertiesRequest,
-    act,
-    select,
-    toggleSelected,
-  } = useParty();
+  const { state, isMaster, canControl, selectedIds, propertiesRequest, act } =
+    useParty();
   const properties = useRef<HTMLElement>(null);
   const [newRole, setNewRole] = useState<Role>('hero');
-  const { characters, templates, nodes } = state;
+  const { characters, templates } = state;
   const selected = characters.filter(({ id }) => selectedIds.has(id));
   const single = selected.length === 1 ? selected[0] : undefined;
   const ids = selected.map(({ id }) => id);
   const names = characters.map(({ name }) => name);
-  const { add, copy, toggleLock, unplace, remove, allLocked } =
-    useCharacterActions(selected);
+  const {
+    add,
+    copy,
+    toggleLock,
+    toggleHidden,
+    unplace,
+    remove,
+    allLocked,
+    allHidden,
+    canHide,
+  } = useCharacterActions(selected);
 
   useEffect(() => {
     if (propertiesRequest > 0) {
@@ -54,17 +50,6 @@ export function CharacterPanel() {
       ? getNextName(character.name, names)
       : character.name;
     add([{ ...character, name }]);
-  };
-
-  const handleClick = (event: MouseEvent, id: string) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) toggleSelected(id);
-    else select([id]);
-  };
-
-  const describePlace = ({ place }: Character) => {
-    if (!place) return 'не на карте';
-    if (place.sheetId === sheetId) return 'здесь';
-    return nodes.find(({ id }) => id === place.sheetId)?.name ?? '';
   };
 
   return (
@@ -94,29 +79,7 @@ export function CharacterPanel() {
         {characters.some(canControl) && (
           <p className={styles.hint}>Перетащите персонажа на карту.</p>
         )}
-        <ul
-          className={`${styles.list} ${styles.characters}`}
-          aria-label="Персонажи"
-        >
-          {characters.map((character) => (
-            <li key={character.id}>
-              <button
-                className={styles.item}
-                draggable={canControl(character)}
-                aria-pressed={selectedIds.has(character.id)}
-                onClick={(event) => handleClick(event, character.id)}
-                onDragStart={(event) =>
-                  setDragSource(event, { kind: 'character', id: character.id })
-                }
-              >
-                <Avatar character={character} />
-                <span className={styles.name}>{character.name}</span>
-                <span className={styles.place}>{describePlace(character)}</span>
-                <HpBar character={character} />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <CharacterList />
       </section>
 
       {selected.length > 0 && (
@@ -129,6 +92,11 @@ export function CharacterPanel() {
               <button onClick={toggleLock}>
                 {allLocked ? 'Открепить' : 'Закрепить'}
               </button>
+              {canHide && (
+                <button onClick={toggleHidden}>
+                  {allHidden ? 'Показать игрокам' : 'Скрыть от игроков'}
+                </button>
+              )}
               {single && (
                 <button
                   onClick={() =>
@@ -146,6 +114,10 @@ export function CharacterPanel() {
               )}
               <button onClick={remove}>Удалить</button>
             </div>
+          )}
+          {isMaster && <SquadSelect characters={selected} />}
+          {isMaster && selected.some(({ role }) => role !== 'enemy') && (
+            <ExperienceForm ids={ids} />
           )}
           {single && <CharacterForm key={single.id} character={single} />}
         </section>

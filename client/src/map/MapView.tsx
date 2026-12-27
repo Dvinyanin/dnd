@@ -25,6 +25,7 @@ import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
 import { useParty } from '../party/party-context.ts';
 import {
+  centerOn,
   fitCamera,
   getArea,
   showArea,
@@ -150,6 +151,7 @@ export function MapView({
     isMaster,
     selectedIds,
     followedLive,
+    focus,
     act,
     sendLive,
   } = party;
@@ -158,6 +160,7 @@ export function MapView({
     map.image ? `/api/images/${map.image.id}` : null,
   );
   const [movedCamera, setMovedCamera] = useState<Camera | null>(null);
+  const [handledFocus, setHandledFocus] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('pointer');
   const [color, setColor] = useState('#ffd35c');
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -186,6 +189,15 @@ export function MapView({
   const camera =
     movedCamera ??
     (size && fitCamera(size, { width: widthFeet, height: heightFeet(map) }));
+  if (
+    camera &&
+    size &&
+    focus?.sheetId === sheet.id &&
+    focus.key !== handledFocus
+  ) {
+    setHandledFocus(focus.key);
+    setMovedCamera(centerOn(camera, focus, size, widthFeet));
+  }
   const pixelsPerFoot = camera ? camera.zoom / widthFeet : 1;
   const area = camera && size && getArea(camera, size, widthFeet);
   const areaKey = area && JSON.stringify(area);

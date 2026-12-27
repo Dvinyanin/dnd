@@ -4,11 +4,14 @@ import { useSession } from '../account/session.ts';
 import { AgentPanel } from '../agent/AgentPanel.tsx';
 import { BestiaryPanel } from '../bestiary/BestiaryPanel.tsx';
 import { CenteredCard } from '../CenteredCard.tsx';
+import { CharacterSheetPanel } from '../character-sheet/CharacterSheetPanel.tsx';
 import { CharacterPanel } from '../characters/CharacterPanel.tsx';
 import { CombatPanel } from '../combat/CombatPanel.tsx';
+import { InitiativeBanner } from '../combat/InitiativeBanner.tsx';
 import { DiceOverlay } from '../dice/DiceOverlay.tsx';
 import { DicePanel } from '../dice/DicePanel.tsx';
 import { useDiceThrows } from '../dice/use-dice-throws.ts';
+import { createId } from '../create-id.ts';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
 import { UpdatedAt } from '../UpdatedAt.tsx';
@@ -24,7 +27,11 @@ import {
   type SendAction,
   type SendLive,
 } from './party-connection.ts';
-import { PartyContext, type PartyContextValue } from './party-context.ts';
+import {
+  PartyContext,
+  type Focus,
+  type PartyContextValue,
+} from './party-context.ts';
 import {
   masterPanels,
   PartyHeader,
@@ -56,6 +63,8 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const [panel, setPanel] = useState<Panel | null>('characters');
   const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [renaming, setRenaming] = useState(false);
+  const [focus, setFocus] = useState<Focus | null>(null);
+  const [openSheetOf, setOpenSheetOf] = useState<string | null>(null);
   const connection = useRef<ReturnType<typeof openParty>>(null);
   const throws = useDiceThrows();
   const addThrow = throws.add;
@@ -84,6 +93,7 @@ export function PartyPage({ partyId }: { partyId: string }) {
   useEffect(() => {
     const handleShow = (shownId: string) => {
       setFollowingId(null);
+      setFocus(null);
       setSelectedSheetId(shownId);
     };
     const current = openParty(partyId, setView, handleShow, (added) =>
@@ -142,10 +152,13 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const shownPanel =
     panel && (isMaster || !masterPanels.includes(panel)) ? panel : null;
 
+  const sheetCharacter = state.characters.find(({ id }) => id === openSheetOf);
+
   const stopFollowing = () => setFollowingId(null);
 
   const handleSelectSheet = (id: string) => {
     stopFollowing();
+    setFocus(null);
     setSelectedSheetId(id);
   };
 
@@ -179,6 +192,18 @@ export function PartyPage({ partyId }: { partyId: string }) {
       setPropertiesRequest((count) => count + 1);
     },
     stopFollowing,
+    focus,
+    showOnMap: ({ place, sizeFeet }) => {
+      if (!place) return;
+      stopFollowing();
+      setSelectedSheetId(place.sheetId);
+      setFocus({ ...place, sizeFeet, key: createId() });
+    },
+    openCharacterSheet: (id) => {
+      const character = state.characters.find((item) => item.id === id);
+      if (character && !character.sheet) act({ type: 'sheet.create', id });
+      setOpenSheetOf(id);
+    },
     rollingIds: throws.rollingIds,
     isDiceAnimated: throws.isAnimated,
     setIsDiceAnimated: throws.changeIsAnimated,
@@ -271,23 +296,34 @@ export function PartyPage({ partyId }: { partyId: string }) {
             onShow={() => sheetId && connection.current?.show(sheetId)}
             onStopFollowing={stopFollowing}
           />
+          <InitiativeBanner />
           <div className={styles.workspace}>
-            {sheet ? (
-              <SheetView
-                key={sheet.id}
-                sheet={sheet}
-                panelOpen={shownPanel === 'map'}
-                onOpenPanel={() => setPanel('map')}
-              />
-            ) : (
-              <p className={styles.empty}>
-                {isMaster
-                  ? 'Выберите лист слева или создайте новый.'
-                  : state.nodes.length > 0
-                    ? 'Выберите лист слева.'
-                    : 'Мастер ещё не открыл ни одного листа.'}
-              </p>
-            )}
+            <div className={styles.stage}>
+              {sheet ? (
+                <SheetView
+                  key={sheet.id}
+                  sheet={sheet}
+                  panelOpen={shownPanel === 'map'}
+                  onOpenPanel={() => setPanel('map')}
+                />
+              ) : (
+                <p className={styles.empty}>
+                  {isMaster
+                    ? 'Выберите лист слева или создайте новый.'
+                    : state.nodes.length > 0
+                      ? 'Выберите лист слева.'
+                      : 'Мастер ещё не открыл ни одного листа.'}
+                </p>
+              )}
+              {sheetCharacter?.sheet && (
+                <CharacterSheetPanel
+                  key={sheetCharacter.id}
+                  character={sheetCharacter}
+                  sheet={sheetCharacter.sheet}
+                  onClose={() => setOpenSheetOf(null)}
+                />
+              )}
+            </div>
             {shownPanel !== null && shownPanel !== 'map' && (
               <SidePanel label={panels[shownPanel]}>
                 {shownPanel === 'characters' && <CharacterPanel />}

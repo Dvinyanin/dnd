@@ -1,12 +1,16 @@
 import { useState, type DragEvent } from 'react';
-import { getTurnOrder, type Character } from '@dnd/shared';
+import { getTurnOrder, type Character, type RollMode } from '@dnd/shared';
 import { Avatar } from '../characters/Avatar.tsx';
 import { HpBar } from '../characters/HpBar.tsx';
 import { HpControls } from '../characters/HpControls.tsx';
 import { CommitField } from '../CommitField.tsx';
+import { RollModeSwitch } from '../dice/RollModeSwitch.tsx';
 import { parseInteger } from '../parse-integer.ts';
 import { useParty } from '../party/party-context.ts';
+import panelStyles from '../SidePanel.module.css';
+import { CombatEnd } from './CombatEnd.tsx';
 import styles from './CombatPanel.module.css';
+import { CombatSetup } from './CombatSetup.tsx';
 
 type DropTarget = { id: string; after: boolean };
 
@@ -22,10 +26,13 @@ export function CombatPanel() {
     canControl,
     act,
     select,
+    showOnMap,
   } = useParty();
   const { combat, characters } = state;
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [target, setTarget] = useState<DropTarget | null>(null);
+  const [mode, setMode] = useState<RollMode>('normal');
+  const [isEnding, setIsEnding] = useState(false);
   const here = characters.filter(({ place }) => place?.sheetId === sheetId);
 
   if (!combat && !isMaster) {
@@ -37,48 +44,25 @@ export function CombatPanel() {
     );
   }
 
-  if (!combat) {
-    const chosen = here.filter(({ id }) => selectedIds.has(id));
-    const start = (fighters: Character[]) =>
-      act({ type: 'combat.start', ids: getIds(fighters) });
-    return (
-      <section>
-        <h3>Бой</h3>
-        {here.length > 0 ? (
-          <>
-            <p>
-              Чтобы в бой вступили не все, выделите участников на карте: щелчком
-              с Ctrl или рамкой с Shift.
-            </p>
-            {chosen.length > 0 && (
-              <button onClick={() => start(chosen)}>
-                Начать бой с выделенными ({chosen.length})
-              </button>
-            )}
-            <button onClick={() => start(here)}>
-              Начать бой со всеми на листе ({here.length})
-            </button>
-          </>
-        ) : (
-          <p>Поставьте персонажей на карту, чтобы начать бой.</p>
-        )}
-      </section>
-    );
-  }
+  if (!combat && isEnding) setIsEnding(false);
+  if (!combat) return <CombatSetup />;
 
   const order = getTurnOrder(combat, characters);
   const withoutInitiative = order.filter(
     ({ initiative }) => initiative === null,
   );
-  const mine = withoutInitiative.filter(({ playerId }) => playerId === userId);
   const awaited = withoutInitiative.filter(
     ({ playerId }) => playerId && playerId !== userId,
   );
   const mastered = withoutInitiative.filter(
     (character) => !awaited.includes(character),
   );
-  const rollInitiative = (fighters: Character[]) =>
-    act({ type: 'combat.rollInitiative', ids: getIds(fighters) });
+  const isSurprised = ({ id }: Character) => combat.surprisedIds.includes(id);
+  const current = order.find(({ id }) => id === combat.currentId);
+  const rollInitiative = (fighters: Character[]) => {
+    act({ type: 'combat.rollInitiative', ids: getIds(fighters), mode });
+    setMode('normal');
+  };
   const newcomers = here.filter(
     ({ id }) => !combat.participantIds.includes(id),
   );
@@ -125,11 +109,13 @@ export function CombatPanel() {
     handleDragEnd();
   };
 
-  const handleEnd = () => {
-    if (confirm('Завершить бой? HP и состояния сохранятся.')) {
-      act({ type: 'combat.end' });
-    }
-  };
+  if (isEnding) {
+    return (
+      <CombatEnd participants={order} onCancel={() => setIsEnding(false)} />
+    );
+  }
+
+  const allSurprised = selected.every(isSurprised);
 
   return (
     <>
@@ -140,6 +126,9 @@ export function CombatPanel() {
             Впишите инициативу или бросьте её за тех, у кого пусто. За своих
             героев игроки бросают сами.
           </p>
+        )}
+        {isMaster && withoutInitiative.length > 0 && (
+          <RollModeSwitch value={mode} onChange={setMode} />
         )}
         {isMaster && mastered.length > 0 && (
           <button onClick={() => rollInitiative(mastered)}>
@@ -157,16 +146,6 @@ export function CombatPanel() {
             </button>
           </>
         )}
-        {!isMaster &&
-          mine.map((character) => (
-            <button
-              key={character.id}
-              className={styles.roll}
-              onClick={() => rollInitiative([character])}
-            >
-              Бросить инициативу: {character.name}
-            </button>
-          ))}
         {!isMaster && combat.round > 0 && !combat.currentId && (
           <p>Ходит кто-то, кого вы не видите.</p>
         )}
@@ -187,6 +166,13 @@ export function CombatPanel() {
               {combat.round === 0 ? 'Первый ход' : 'Следующий ход'}
             </button>
           </div>
+        )}
+        {current && isSurprised(current) && (
+          <p role="status">
+            <strong className={styles.notice}>
+              {current.name} врасплох: в этот ход не двигается и не действует.
+            </strong>
+          </p>
         )}
         <ol className={styles.order} aria-label="Порядок ходов">
           {order.map((character) => (
@@ -227,13 +213,26 @@ export function CombatPanel() {
               <Avatar character={character} />
               <button
                 className={styles.character}
-                onClick={() => select([character.id])}
+                onClick={() => {
+                  select([character.id]);
+                  showOnMap(character);
+                }}
               >
                 <span className={styles.name}>
                   {character.name}
                   <small>КД {character.ac}</small>
                 </span>
                 <HpBar character={character} />
+                {(isSurprised(character) || character.hidden) && (
+                  <small className={styles.surprised}>
+                    {[
+                      isSurprised(character) && 'врасплох',
+                      character.hidden && 'скрыт от игроков',
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </small>
+                )}
                 {character.conditions.length > 0 && (
                   <small>{character.conditions.join(', ')}</small>
                 )}
@@ -266,12 +265,28 @@ export function CombatPanel() {
       {selected.length > 0 && selected.every(canControl) && (
         <section>
           <h3>{selected.map(({ name }) => name).join(', ')}</h3>
-          <HpControls ids={selected.map(({ id }) => id)} />
+          <HpControls ids={getIds(selected)} />
+          {isMaster && (
+            <label className={panelStyles.check}>
+              <input
+                type="checkbox"
+                checked={allSurprised}
+                onChange={() =>
+                  act({
+                    type: 'combat.setSurprised',
+                    ids: getIds(selected),
+                    surprised: !allSurprised,
+                  })
+                }
+              />
+              Врасплох: пропускает первый ход
+            </label>
+          )}
         </section>
       )}
       {isMaster && (
         <section>
-          <button onClick={handleEnd}>Завершить бой</button>
+          <button onClick={() => setIsEnding(true)}>Завершить бой…</button>
         </section>
       )}
     </>

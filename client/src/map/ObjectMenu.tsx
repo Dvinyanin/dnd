@@ -98,11 +98,7 @@ export function ObjectMenu({
               </select>
             </label>
             <hr />
-            {!combat &&
-              item(`Начать бой (${ids.length})`, () => {
-                act({ type: 'combat.start', ids });
-                openPanel('combat');
-              })}
+            {!combat && item('Начать бой…', () => openPanel('combat'))}
             {combat &&
               newcomers.length > 0 &&
               item('Добавить в бой', () =>
@@ -111,6 +107,11 @@ export function ObjectMenu({
             {fighters.length > 0 &&
               item('Убрать из боя', () =>
                 act({ type: 'combat.remove', ids: fighters }),
+              )}
+            {actions.canHide &&
+              item(
+                actions.allHidden ? 'Показать игрокам' : 'Скрыть от игроков',
+                actions.toggleHidden,
               )}
             {item('Копировать', actions.copy)}
             {item(

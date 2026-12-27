@@ -88,6 +88,13 @@
   min-height: 0;
 }
 
+.stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .empty {
   margin: auto;
   padding: 24px;

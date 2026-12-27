@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test';
 import { defaultGrid, snapToGrid } from '@dnd/shared';
-import { fitCamera, getArea, showArea, zoomAt } from './camera.ts';
+import { centerOn, fitCamera, getArea, showArea, zoomAt } from './camera.ts';
 import { calibrate, getGridLines } from './grid.ts';
 
 test('the whole image fits in the view and is centered', () => {
@@ -60,4 +60,16 @@ test('the scale and the offset come from outlined cells', () => {
     widthFeet: 100,
     grid: { offsetX: 3, offsetY: 0 },
   });
+});
+
+test('a character gets to the center, and the map zooms in only if needed', () => {
+  const view = { width: 1000, height: 500 };
+  const token = { x: 20, y: 10, sizeFeet: 5 };
+  const near = centerOn({ x: 0, y: 0, zoom: 2000 }, token, view, 100);
+  expect(near).toEqual({ x: 100, y: 50, zoom: 2000 });
+  const far = centerOn({ x: 0, y: 0, zoom: 500 }, token, view, 100);
+  expect(far.zoom).toBe(960);
+  const area = getArea(far, view, 100);
+  expect(area.x + area.width / 2).toBeCloseTo(token.x);
+  expect(area.y + area.height / 2).toBeCloseTo(token.y);
 });

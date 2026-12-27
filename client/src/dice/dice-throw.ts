@@ -5,6 +5,7 @@ export type Die = {
   shape: ShapeKind;
   value: number;
   digits?: 'tens' | 'units';
+  isDropped?: true;
   caption?: { name: string; total: number };
 };
 
@@ -34,8 +35,13 @@ function toDice(sides: number, value: number): Die[] {
   ];
 }
 
+const toDropped = (value: number | undefined): Die[] =>
+  value === undefined ? [] : [{ shape: 'd20', value, isDropped: true }];
+
 export function createThrow(added: LogEntry[]): DiceThrow | null {
-  const entries = added.filter(({ kind }) => kind !== 'hp');
+  const entries = added.filter(
+    ({ kind }) => kind !== 'hp' && kind !== 'experience',
+  );
   const [first] = entries;
   if (!first) return null;
   const dice = entries.flatMap((entry): Die[] => {
@@ -45,7 +51,7 @@ export function createThrow(added: LogEntry[]): DiceThrow | null {
           toDice(entry.dice.sides, value),
         );
       case 'initiative': {
-        const { characterName: name, result, bonus } = entry;
+        const { characterName: name, result, bonus, dropped } = entry;
         const caption = { name, total: result + bonus };
         return [
           {
@@ -53,13 +59,21 @@ export function createThrow(added: LogEntry[]): DiceThrow | null {
             value: result,
             ...(entries.length > 1 && { caption }),
           },
+          ...toDropped(dropped),
         ];
       }
+      case 'check':
+        return [
+          ...entry.dice.flatMap(({ sides, results }) =>
+            results.flatMap((value) => toDice(sides, value)),
+          ),
+          ...toDropped(entry.dropped),
+        ];
       default:
         return [];
     }
   });
-  return { id: first.id, entries, dice };
+  return dice.length > 0 ? { id: first.id, entries, dice } : null;
 }
 
 export function getDieLabel(value: number, digits?: Die['digits']): string {

@@ -9,6 +9,14 @@ import type {
 import type { Panel } from './PartyHeader.tsx';
 import type { SendAction, SendLive } from './party-connection.ts';
 
+export type Focus = {
+  sheetId: string;
+  x: number;
+  y: number;
+  sizeFeet: number;
+  key: string;
+};
+
 export type PartyContextValue = {
   partyId: string;
   userId: string;
@@ -29,6 +37,9 @@ export type PartyContextValue = {
   propertiesRequest: number;
   showProperties: (id: string) => void;
   stopFollowing: () => void;
+  focus: Focus | null;
+  showOnMap: (character: Character) => void;
+  openCharacterSheet: (id: string) => void;
   rollingIds: ReadonlySet<number>;
   isDiceAnimated: boolean;
   setIsDiceAnimated: (value: boolean) => void;

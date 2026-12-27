@@ -15,6 +15,8 @@ const tilt = 0.2;
 
 const otherLabelOpacity = 0.4;
 
+const droppedOpacity = 0.35;
+
 const view: Vector = [0, -Math.sin(tilt), Math.cos(tilt)];
 
 const light: Vector = [-0.45, 0.35, 0.82];
@@ -102,9 +104,10 @@ function drawLabels(
   isStopped: boolean,
 ) {
   const { shape, digits, value } = frame.die;
+  const dieOpacity = context.globalAlpha;
   const setOpacity = (labelValue: number) => {
     context.globalAlpha =
-      isStopped && labelValue !== value ? otherLabelOpacity : 1;
+      dieOpacity * (isStopped && labelValue !== value ? otherLabelOpacity : 1);
   };
   if (shape === 'd4') {
     const { vertices } = getShape(shape);
@@ -120,7 +123,7 @@ function drawLabels(
         drawText(context, String(index + 1), 0.42),
       );
     }
-    context.globalAlpha = 1;
+    context.globalAlpha = dieOpacity;
     return;
   }
   setOpacity(face.value);
@@ -139,7 +142,7 @@ function drawLabels(
     const factor = text.length > 1 ? 1.05 : 1.3;
     drawText(context, text, face.labelSize * factor);
   });
-  context.globalAlpha = 1;
+  context.globalAlpha = dieOpacity;
 }
 
 const getHue = ({ digits }: Die) => (digits === 'units' ? 212 : 354);
@@ -156,6 +159,7 @@ function drawDie(
   );
   context.save();
   context.translate(...project(position));
+  if (isStopped && die.isDropped) context.globalAlpha = droppedOpacity;
   context.lineJoin = 'round';
   context.lineWidth = Math.max(1, radius * 0.06);
   for (const face of faces) {

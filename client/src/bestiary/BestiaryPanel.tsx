@@ -167,6 +167,11 @@ function MonsterDetails({ monster }: { monster: Monster }) {
           Добавить в персонажи
         </button>
       </div>
+      {monster.link && (
+        <a href={monster.link} target="_blank" rel="noreferrer">
+          Полное описание на dnd.su
+        </a>
+      )}
       <p className={styles.notes}>
         {monster.nameEn}. КД {monster.ac}
         {'\n'}

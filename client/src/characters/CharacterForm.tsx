@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import {
+  getExperienceReward,
   roleColors,
   roleNames,
   roles,
@@ -11,35 +12,29 @@ import {
 } from '@dnd/shared';
 import { CommitField } from '../CommitField.tsx';
 import { imageTypes, uploadErrorTexts } from '../map/upload-image.ts';
-import { parseInteger } from '../parse-integer.ts';
+import { NumberCommit } from '../NumberCommit.tsx';
 import { useParty } from '../party/party-context.ts';
 import { IconPicker } from '../icons/IconPicker.tsx';
 import { colors } from './character-tools.ts';
 import styles from './characters.module.css';
 import { uploadPortrait } from './portrait.ts';
 
-type NumberKey = 'hp' | 'maxHp' | 'tempHp' | 'ac' | 'initiativeBonus';
-
-const numberFields: {
-  key: NumberKey;
-  label: string;
-  min: number;
-  max: number;
-  forPlayers?: true;
-}[] = [
-  { key: 'hp', label: 'HP', min: 0, max: 9999, forPlayers: true },
+const numberFields = [
+  { key: 'hp', label: 'HP', min: 0, max: 9999 },
   { key: 'maxHp', label: 'Максимум', min: 1, max: 9999 },
-  { key: 'tempHp', label: 'Временные', min: 0, max: 9999, forPlayers: true },
+  { key: 'tempHp', label: 'Временные', min: 0, max: 9999 },
   { key: 'ac', label: 'КД', min: 0, max: 999 },
   { key: 'initiativeBonus', label: 'Инициатива ±', min: -100, max: 100 },
-];
+] as const;
 
 export function CharacterForm({ character }: { character: Character }) {
-  const { partyId, members, isMaster, canControl, act } = useParty();
+  const { partyId, members, isMaster, canControl, act, openCharacterSheet } =
+    useParty();
   const canEdit = canControl(character);
   const fileInput = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState<string | null>(null);
   const { id, conditions } = character;
+  const hasExperience = character.role === 'hero' || character.playerId;
 
   const update = (changes: CharacterChanges) =>
     act({ type: 'character.update', ids: [id], changes });
@@ -72,7 +67,12 @@ export function CharacterForm({ character }: { character: Character }) {
 
   return (
     <div className={styles.form}>
-      {isMaster && (
+      {canEdit && (
+        <button onClick={() => openCharacterSheet(id)}>
+          {character.sheet ? 'Лист персонажа' : 'Создать лист персонажа'}
+        </button>
+      )}
+      {canEdit && (
         <CommitField
           label="Имя"
           value={character.name}
@@ -81,19 +81,37 @@ export function CharacterForm({ character }: { character: Character }) {
         />
       )}
       <div className={styles.numbers}>
-        {numberFields.map(({ key, label, min, max, forPlayers }) => (
-          <CommitField
+        {numberFields.map(({ key, label, min, max }) => (
+          <NumberCommit
             key={key}
-            number
-            disabled={!(isMaster || (canEdit && forPlayers))}
+            disabled={!canEdit}
             label={label}
-            value={String(character[key])}
-            onCommit={(text) => {
-              const value = parseInteger(text, min, max);
-              if (value !== null) update({ [key]: value });
-            }}
+            value={character[key]}
+            min={min}
+            max={max}
+            onCommit={(value) => update({ [key]: value })}
           />
         ))}
+        {hasExperience ? (
+          <NumberCommit
+            disabled={!canEdit}
+            label="Опыт"
+            value={character.experience ?? 0}
+            min={0}
+            max={10_000_000}
+            onCommit={(experience) => update({ experience })}
+          />
+        ) : (
+          isMaster && (
+            <NumberCommit
+              label="Даёт опыта"
+              value={getExperienceReward(character)}
+              min={0}
+              max={10_000_000}
+              onCommit={(experienceReward) => update({ experienceReward })}
+            />
+          )
+        )}
       </div>
       {isMaster && (
         <>

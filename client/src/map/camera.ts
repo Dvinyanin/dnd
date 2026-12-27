@@ -51,6 +51,26 @@ export function showArea(
   };
 }
 
+const minFocusPixels = 48;
+
+export function centerOn(
+  camera: Camera,
+  { x, y, sizeFeet }: Point & { sizeFeet: number },
+  view: Size,
+  widthFeet: number,
+): Camera {
+  const zoom = Math.min(
+    zoomLimits.max,
+    Math.max(camera.zoom, (minFocusPixels / sizeFeet) * widthFeet),
+  );
+  const pixelsPerFoot = zoom / widthFeet;
+  return {
+    x: view.width / 2 - x * pixelsPerFoot,
+    y: view.height / 2 - y * pixelsPerFoot,
+    zoom,
+  };
+}
+
 export function zoomAt(camera: Camera, point: Point, factor: number): Camera {
   const zoom = Math.min(
     zoomLimits.max,

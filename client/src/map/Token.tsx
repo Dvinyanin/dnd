@@ -80,7 +80,7 @@ export function Token({
   onDragMove,
   onDragEnd,
 }: TokenProps) {
-  const { name, color, hp, maxHp, conditions, portraitId } = character;
+  const { name, color, hp, maxHp, conditions, portraitId, hidden } = character;
   const iconPath = useIconPath(portraitId ? null : character.iconId);
   const scale = character.sizeFeet / designSize;
   const labelScale = getLabelScale(character.sizeFeet);
@@ -98,7 +98,7 @@ export function Token({
       y={position.y}
       scaleX={scale}
       scaleY={scale}
-      opacity={hp === 0 ? 0.6 : 1}
+      opacity={hidden ? 0.5 : hp === 0 ? 0.6 : 1}
       draggable={draggable}
       onClick={handleClick}
       onDblClick={onOpen}
@@ -122,7 +122,13 @@ export function Token({
           listening={false}
         />
       )}
-      <Circle radius={28} fill="#1c2128" stroke={color} strokeWidth={3} />
+      <Circle
+        radius={28}
+        fill="#1c2128"
+        stroke={color}
+        strokeWidth={3}
+        {...(hidden && { dash: [8, 6] })}
+      />
       {portraitId ? (
         <Portrait key={portraitId} id={portraitId} />
       ) : iconPath ? (
