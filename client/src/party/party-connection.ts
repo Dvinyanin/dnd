@@ -5,6 +5,7 @@ import {
   type ActionResult,
   type ClientToServerEvents,
   type ConnectedUser,
+  type Cursor,
   type Live,
   type LogEntry,
   type Member,
@@ -14,6 +15,7 @@ import {
 } from '@dnd/shared';
 import { io, type Socket } from 'socket.io-client';
 import { createId } from '../create-id.ts';
+import type { CursorStore } from './cursor-store.ts';
 
 export type ActionError =
   | Extract<ActionResult, { ok: false }>['error']
@@ -31,6 +33,8 @@ export type PartyView = {
 export type SendAction = (action: Action, onSettled?: () => void) => boolean;
 
 export type SendLive = (changes: Partial<Live>) => void;
+
+export type SendCursor = (cursor: Cursor | null) => void;
 
 export const selfId = createId();
 
@@ -63,6 +67,7 @@ export function openParty(
   onChange: (view: PartyView) => void,
   onShow: (sheetId: string) => void,
   onLog: (added: LogEntry[]) => void,
+  cursors: CursorStore,
 ) {
   const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
     forceNew: true,
@@ -70,6 +75,8 @@ export function openParty(
   let view = initialView;
   let live = emptyLive;
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  let cursor: Cursor | null = null;
+  let cursorTimer: ReturnType<typeof setTimeout> | undefined;
 
   const update = (changes: Partial<PartyView>) => {
     view = { ...view, ...changes };
@@ -86,6 +93,15 @@ export function openParty(
   const flushLive = () => {
     liveTimer = undefined;
     if (view.status === 'online') socket.emit('live', live);
+  };
+
+  const flushCursor = () => {
+    cursorTimer = undefined;
+    if (liveTimer) {
+      clearTimeout(liveTimer);
+      flushLive();
+    }
+    if (view.status === 'online') socket.emit('cursor', cursor);
   };
 
   const join = () => {
@@ -109,6 +125,7 @@ export function openParty(
   socket.on('disconnect', (reason) => {
     if (view.status === 'online') {
       update({ status: 'connecting', users: [], lives: {} });
+      cursors.keepOnly(new Set());
     }
     if (reason === 'io server disconnect') socket.connect();
   });
@@ -127,11 +144,14 @@ export function openParty(
       Object.entries(view.lives).filter(([id]) => online.has(id)),
     );
     update({ users, lives });
+    cursors.keepOnly(online);
   });
 
   socket.on('live', (userId, userLive) => {
     update({ lives: { ...view.lives, [userId]: userLive } });
   });
+
+  socket.on('cursor', cursors.set);
 
   socket.on('show', onShow);
 
@@ -168,9 +188,16 @@ export function openParty(
     liveTimer ??= setTimeout(flushLive, liveInterval);
   };
 
+  const sendCursor: SendCursor = (next) => {
+    if (!next && !cursor) return;
+    cursor = next;
+    cursorTimer ??= setTimeout(flushCursor, liveInterval);
+  };
+
   return {
     act,
     sendLive,
+    sendCursor,
     show(sheetId: string) {
       if (view.status === 'online') socket.emit('show', sheetId);
     },
@@ -179,6 +206,8 @@ export function openParty(
     },
     close() {
       clearTimeout(liveTimer);
+      clearTimeout(cursorTimer);
+      cursors.keepOnly(new Set());
       socket.removeAllListeners();
       socket.disconnect();
     },

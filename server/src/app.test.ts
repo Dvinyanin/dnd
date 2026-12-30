@@ -66,8 +66,10 @@ async function join(user: TestUser, partyId: string) {
   client.on('action', onAction);
   client.on('users', onUsers);
   const onLive = vi.fn<ServerToClientEvents['live']>();
+  const onCursor = vi.fn<ServerToClientEvents['cursor']>();
   const onShow = vi.fn<ServerToClientEvents['show']>();
   client.on('live', onLive);
+  client.on('cursor', onCursor);
   client.on('show', onShow);
   const onChanges = vi.fn<ServerToClientEvents['changes']>();
   const onRefresh = vi.fn<ServerToClientEvents['refresh']>();
@@ -85,6 +87,7 @@ async function join(user: TestUser, partyId: string) {
     onAction,
     onUsers,
     onLive,
+    onCursor,
     onShow,
     onChanges,
     onRefresh,
@@ -249,6 +252,49 @@ test('others see what a user is doing, including those who join later', async ()
   await vi.waitFor(() =>
     expect(late.onLive).toHaveBeenCalledWith(ann.clientId, live),
   );
+});
+
+test('players see a cursor only where it gives nothing away', async () => {
+  const partyId = await createParty(address, admin);
+  const master = await join(admin, partyId);
+  const other = await joinAsMaster(partyId, 'Ann');
+  const player = await join(await addMember(partyId, 'Bob'), partyId);
+  const act = (action: Action) => master.client.emitWithAck('act', action);
+  await act(createSheet);
+  const goblin = createGoblin('goblin-01', 'sheet-0001');
+  if (goblin.type !== 'character.create') throw new Error('Wrong action');
+  await act({ ...goblin, character: { ...goblin.character, hidden: true } });
+
+  const move = async (x: number, isSeen: boolean) => {
+    const cursor = { sheetId: 'sheet-0001', x, y: 5 };
+    master.client.emit('cursor', cursor);
+    await vi.waitFor(() =>
+      expect(other.onCursor).toHaveBeenLastCalledWith(master.clientId, cursor),
+    );
+    await vi.waitFor(() =>
+      expect(player.onCursor).toHaveBeenCalledTimes(
+        other.onCursor.mock.calls.length,
+      ),
+    );
+    expect(player.onCursor).toHaveBeenLastCalledWith(
+      master.clientId,
+      isSeen ? cursor : null,
+    );
+  };
+  await move(1, false);
+  await act({ type: 'node.setOpen', id: 'sheet-0001', open: true });
+  await move(2, true);
+  const live = { ...emptyLive, sheetId: 'sheet-0001' };
+  const drag = [{ id: 'goblin-01', x: 3, y: 5 }];
+  master.client.emit('live', { ...live, drag });
+  await move(3, false);
+  master.client.emit('live', live);
+  await move(4, true);
+  expect(master.onCursor).not.toHaveBeenCalled();
+
+  master.client.emit('cursor', { sheetId: 'sheet-0001', x: 'left' } as never);
+  await move(5, true);
+  expect(other.onCursor).toHaveBeenCalledTimes(5);
 });
 
 test('a sheet can be shown to everyone else', async () => {

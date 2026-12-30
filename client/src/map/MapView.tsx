@@ -23,6 +23,7 @@ import { loadBestiary } from '../bestiary/load-bestiary.ts';
 import { fromTemplate, getStats } from '../characters/character-tools.ts';
 import { getDragSource, hasDragSource } from '../characters/drag-data.ts';
 import { createId } from '../create-id.ts';
+import { isCursorHidden } from '../party/cursor-settings.ts';
 import { useParty } from '../party/party-context.ts';
 import {
   centerOn,
@@ -33,6 +34,7 @@ import {
   type Camera,
   type Point,
 } from './camera.ts';
+import { CursorsLayer } from './CursorsLayer.tsx';
 import { DrawingShape } from './DrawingShape.tsx';
 import { getGridLines, type CellSelection } from './grid.ts';
 import { withGroups } from './groups.ts';
@@ -54,6 +56,7 @@ import { getLabelFeet, Token } from './Token.tsx';
 import type { Tool } from './tools.ts';
 import { useImage } from './use-image.ts';
 import { useObjectMoves } from './use-object-moves.ts';
+import { useOwnCursor } from './use-own-cursor.ts';
 import { useSize } from './use-size.ts';
 
 type MapViewProps = {
@@ -199,6 +202,7 @@ export function MapView({
     setMovedCamera(centerOn(camera, focus, size, widthFeet));
   }
   const pixelsPerFoot = camera ? camera.zoom / widthFeet : 1;
+  const ownCursor = useOwnCursor(sheet.id, camera, widthFeet, party.sendCursor);
   const area = camera && size && getArea(camera, size, widthFeet);
   const areaKey = area && JSON.stringify(area);
 
@@ -697,6 +701,14 @@ export function MapView({
           })}
           {renderGesture()}
         </Layer>
+        <CursorsLayer
+          store={party.cursors}
+          users={users.filter(
+            ({ userId }) => !isCursorHidden(party.cursorSettings, userId),
+          )}
+          sheetId={sheet.id}
+          pixelsPerFoot={pixelsPerFoot}
+        />
       </Stage>
     );
   };
@@ -710,6 +722,7 @@ export function MapView({
       tabIndex={0}
       data-drawing={!usingPointer || undefined}
       onKeyDown={handleKeyDown}
+      {...ownCursor}
       onDragOver={(event) => {
         if (hasDragSource(event)) event.preventDefault();
       }}

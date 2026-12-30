@@ -5,6 +5,7 @@ import {
   actionSchema,
   applyAction,
   canAct,
+  cursorSchema,
   emptyLive,
   getOpenSheetIds,
   getPlayerChanges,
@@ -15,6 +16,7 @@ import {
   type Actor,
   type ClientToServerEvents,
   type ConnectedUser,
+  type Cursor,
   type Live,
   type PartyAction,
   type PartyState,
@@ -144,6 +146,22 @@ export function startRealtime(
     socket
       .to(getRoom(partyId, false))
       .emit('live', clientId, getPlayerLive(partyId, live));
+  };
+
+  const sendCursor = (
+    socket: PartySocket,
+    { partyId, clientId, live }: Joined,
+    cursor: Cursor | null,
+  ) => {
+    const view = playerViews.get(partyId);
+    const isSecret =
+      !cursor ||
+      !view?.openIds.has(cursor.sheetId) ||
+      live?.drag.some(({ id }) => view.hiddenIds.has(id));
+    socket.to(getRoom(partyId, true)).emit('cursor', clientId, cursor);
+    socket
+      .to(getRoom(partyId, false))
+      .emit('cursor', clientId, isSecret ? null : cursor);
   };
 
   const act = (
@@ -302,6 +320,13 @@ export function startRealtime(
       if (!joined || !live.success) return;
       joined.live = live.data;
       sendLive(socket, joined);
+    });
+
+    socket.on('cursor', (input) => {
+      const { joined } = socket.data;
+      const cursor = cursorSchema.nullable().safeParse(input);
+      if (!joined || !cursor.success) return;
+      sendCursor(socket, joined, cursor.data);
     });
 
     socket.on('show', (input) => {

@@ -1,0 +1,50 @@
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.header h2 {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.list li span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.header button,
+.list button {
+  padding: 0 4px;
+  border-color: transparent;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.list .cursor {
+  display: flex;
+  margin-left: -4px;
+  padding: 3px 4px;
+}
+
+.list .cursor[aria-pressed] {
+  border-color: transparent;
+  background: none;
+}

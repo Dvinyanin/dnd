@@ -15,16 +15,17 @@ import { createId } from '../create-id.ts';
 import { SheetView } from '../map/SheetView.tsx';
 import { SidePanel } from '../SidePanel.tsx';
 import { UpdatedAt } from '../UpdatedAt.tsx';
-import { canFollow } from './follow.ts';
+import { useCursorSettings } from './cursor-settings.ts';
+import { createCursorStore } from './cursor-store.ts';
 import { MembersPanel } from './MembersPanel.tsx';
 import { NameInput } from './NameInput.tsx';
 import {
   initialView,
   openParty,
-  selfId,
   type ActionError,
   type PartyView,
   type SendAction,
+  type SendCursor,
   type SendLive,
 } from './party-connection.ts';
 import {
@@ -40,6 +41,7 @@ import {
 } from './PartyHeader.tsx';
 import styles from './PartyPage.module.css';
 import { SheetTree } from './SheetTree.tsx';
+import { UserList } from './UserList.tsx';
 
 const errorTexts: Record<ActionError, string> = {
   invalid: 'Так сделать нельзя.',
@@ -66,6 +68,9 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const [focus, setFocus] = useState<Focus | null>(null);
   const [openSheetOf, setOpenSheetOf] = useState<string | null>(null);
   const connection = useRef<ReturnType<typeof openParty>>(null);
+  const [cursors] = useState(createCursorStore);
+  const [cursorSettings, changeCursorSettings] = useCursorSettings();
+  const isOwnCursorHidden = cursorSettings.ownHidden;
   const throws = useDiceThrows();
   const addThrow = throws.add;
   const handleLog = useRef<(added: LogEntry[]) => void>(addThrow);
@@ -96,12 +101,16 @@ export function PartyPage({ partyId }: { partyId: string }) {
       setFocus(null);
       setSelectedSheetId(shownId);
     };
-    const current = openParty(partyId, setView, handleShow, (added) =>
-      handleLog.current(added),
+    const current = openParty(
+      partyId,
+      setView,
+      handleShow,
+      (added) => handleLog.current(added),
+      cursors,
     );
     connection.current = current;
     return () => current.close();
-  }, [partyId]);
+  }, [partyId, cursors]);
 
   useEffect(() => {
     connection.current?.sendLive({ sheetId, followingId });
@@ -124,6 +133,11 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const sendLive = useCallback<SendLive>(
     (changes) => connection.current?.sendLive(changes),
     [],
+  );
+  const sendCursor = useCallback<SendCursor>(
+    (cursor) =>
+      connection.current?.sendCursor(isOwnCursorHidden ? null : cursor),
+    [isOwnCursorHidden],
   );
 
   if (view.status === 'not-found') {
@@ -177,6 +191,9 @@ export function PartyPage({ partyId }: { partyId: string }) {
     followedLive: followedLive ?? null,
     act,
     sendLive,
+    sendCursor,
+    cursors,
+    cursorSettings,
     select: (ids) => setSelectedIds(new Set(ids)),
     toggleSelected: (id) =>
       setSelectedIds((current) => {
@@ -258,27 +275,15 @@ export function PartyPage({ partyId }: { partyId: string }) {
           />
 
           <footer className={styles.users}>
-            <h2>{view.status === 'online' ? 'В партии' : 'Нет связи…'}</h2>
-            <ul>
-              {view.users.map(({ id, name }) => (
-                <li key={id}>
-                  <span>{name}</span>
-                  {id !== selfId && (
-                    <button
-                      aria-label={`Следить за экраном: ${name}`}
-                      aria-pressed={id === followingId}
-                      title="Видеть то же, что видит этот участник"
-                      disabled={!canFollow(view.lives, selfId, id)}
-                      onClick={() =>
-                        setFollowingId(id === followingId ? null : id)
-                      }
-                    >
-                      {id === followingId ? 'не следить' : 'следить'}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <UserList
+              title={view.status === 'online' ? 'В партии' : 'Нет связи…'}
+              users={view.users}
+              lives={view.lives}
+              followingId={followingId}
+              onFollow={setFollowingId}
+              cursorSettings={cursorSettings}
+              onCursorSettingsChange={changeCursorSettings}
+            />
             <UpdatedAt />
           </footer>
         </aside>

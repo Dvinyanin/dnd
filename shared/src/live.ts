@@ -29,6 +29,14 @@ export const liveSchema = z.strictObject({
   ruler: z.strictObject({ from: pointSchema, to: pointSchema }).nullable(),
 });
 
+export const cursorSchema = z.strictObject({
+  sheetId: idSchema,
+  x: coordinateSchema,
+  y: coordinateSchema,
+});
+
+export type Cursor = z.infer<typeof cursorSchema>;
+
 export type Live = z.infer<typeof liveSchema>;
 
 export type LiveArea = NonNullable<Live['area']>;

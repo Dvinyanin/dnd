@@ -7,7 +7,9 @@ import type {
   PartyState,
 } from '@dnd/shared';
 import type { Panel } from './PartyHeader.tsx';
-import type { SendAction, SendLive } from './party-connection.ts';
+import type { CursorSettings } from './cursor-settings.ts';
+import type { CursorStore } from './cursor-store.ts';
+import type { SendAction, SendCursor, SendLive } from './party-connection.ts';
 
 export type Focus = {
   sheetId: string;
@@ -31,6 +33,9 @@ export type PartyContextValue = {
   followedLive: Live | null;
   act: SendAction;
   sendLive: SendLive;
+  sendCursor: SendCursor;
+  cursors: CursorStore;
+  cursorSettings: CursorSettings;
   select: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
   openPanel: (panel: Panel) => void;

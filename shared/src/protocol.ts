@@ -2,7 +2,7 @@ import type { PartyChanges } from './access.ts';
 import type { Member } from './account.ts';
 import type { ActionErrorCode } from './action-error.ts';
 import type { Action, PartyAction } from './actions.ts';
-import type { Live } from './live.ts';
+import type { Cursor, Live } from './live.ts';
 import type { Party } from './party.ts';
 
 export type ConnectedUser = { id: string; userId: string; name: string };
@@ -27,6 +27,7 @@ export type ServerToClientEvents = {
   refresh: () => void;
   users: (users: ConnectedUser[]) => void;
   live: (userId: string, live: Live) => void;
+  cursor: (clientId: string, cursor: Cursor | null) => void;
   show: (sheetId: string) => void;
 };
 
@@ -38,5 +39,6 @@ export type ClientToServerEvents = {
   ) => void;
   act: (action: Action, reply: (result: ActionResult) => void) => void;
   live: (live: Live) => void;
+  cursor: (cursor: Cursor | null) => void;
   show: (sheetId: string) => void;
 };

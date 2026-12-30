@@ -43,38 +43,6 @@
   overflow-y: auto;
 }
 
-.users h2 {
-  margin-bottom: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.users ul {
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-}
-
-.users li {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 2px 0;
-}
-
-.users li span {
-  overflow-wrap: anywhere;
-}
-
-.users li button {
-  padding: 0 4px;
-  border-color: transparent;
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
 .content {
   display: flex;
   flex-direction: column;
