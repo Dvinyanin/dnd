@@ -69,7 +69,7 @@ export function AccountForm<Name extends string>({
           {getErrorText(failedStatus, errorTexts)}
         </p>
       )}
-      <button type="submit" disabled={sending}>
+      <button type="submit" data-variant="primary" disabled={sending}>
         {submitText}
       </button>
       {children}

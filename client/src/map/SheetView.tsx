@@ -72,7 +72,11 @@ export function SheetView({ sheet, panelOpen, onOpenPanel }: SheetViewProps) {
           <p>На этом листе ещё нет карты.</p>
           {isMaster && (
             <>
-              <button disabled={uploading} onClick={chooseFile}>
+              <button
+                data-variant="primary"
+                disabled={uploading}
+                onClick={chooseFile}
+              >
                 Загрузить картинку
               </button>
               <p>Или попросите агента нарисовать схему: панель «Агент».</p>

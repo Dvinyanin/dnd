@@ -38,7 +38,7 @@ export type PartyContextValue = {
   cursorSettings: CursorSettings;
   select: (ids: Iterable<string>) => void;
   toggleSelected: (id: string) => void;
-  openPanel: (panel: Panel) => void;
+  openPanel: (panel: Panel | null) => void;
   propertiesRequest: number;
   showProperties: (id: string) => void;
   stopFollowing: () => void;

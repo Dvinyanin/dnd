@@ -3,7 +3,9 @@
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  background: radial-gradient(ellipse at center, #33261b, #110c08);
   cursor: grab;
+  touch-action: none;
 }
 
 .view:active {
@@ -23,8 +25,30 @@
   pointer-events: none;
 }
 
-.fit {
+.zoom {
   position: absolute;
   bottom: 14px;
   left: 14px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 40%);
+  cursor: default;
+}
+
+.zoom button {
+  display: flex;
+  padding: 6px 8px;
+  border-color: transparent;
+}
+
+@media (max-width: 800px) {
+  .zoom {
+    top: 70px;
+    bottom: auto;
+    flex-direction: column;
+  }
 }

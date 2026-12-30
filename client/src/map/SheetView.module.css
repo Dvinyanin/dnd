@@ -30,7 +30,3 @@
   gap: 14px;
   color: var(--muted);
 }
-
-.empty button {
-  color: var(--text);
-}

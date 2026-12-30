@@ -23,7 +23,7 @@ export function InitiativeBanner() {
       {waiting.map(({ id, name }) => (
         <button
           key={id}
-          className={styles.roll}
+          data-variant="primary"
           onClick={() => {
             act({ type: 'combat.rollInitiative', ids: [id], mode });
             setMode('normal');

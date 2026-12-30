@@ -1,13 +1,42 @@
-.panel {
+.side {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 22px;
-  width: 300px;
-  padding: 16px;
+  width: 310px;
   border-left: 1px solid var(--border);
   background: var(--panel);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header h2 {
+  font-size: 20px;
+}
+
+.header button {
+  padding: 4px 9px;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 0;
+  padding: 14px 16px 20px;
   overflow-y: auto;
+}
+
+.panel > * {
+  flex: none;
 }
 
 :where(.panel) section {
@@ -18,7 +47,11 @@
 
 :where(.panel) h3 {
   margin: 0;
-  font-size: 15px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--border);
+  font-size: 17px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
 }
 
 :where(.panel) label {
@@ -70,4 +103,17 @@
 .hint {
   font-size: 13px;
   color: var(--muted);
+}
+
+@media (max-width: 800px) {
+  .side {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 4;
+    width: auto;
+    height: 58%;
+    border-top: 1px solid var(--accent);
+    border-left: 0;
+    box-shadow: 0 -8px 24px rgb(0 0 0 / 50%);
+  }
 }

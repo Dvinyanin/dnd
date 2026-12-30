@@ -112,7 +112,9 @@ export function CharacterPanel() {
               {selected.some(({ place }) => place) && (
                 <button onClick={unplace}>Убрать с карты</button>
               )}
-              <button onClick={remove}>Удалить</button>
+              <button data-variant="danger" onClick={remove}>
+                Удалить
+              </button>
             </div>
           )}
           {isMaster && <SquadSelect characters={selected} />}

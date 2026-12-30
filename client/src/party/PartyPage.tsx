@@ -43,6 +43,8 @@ import styles from './PartyPage.module.css';
 import { SheetTree } from './SheetTree.tsx';
 import { UserList } from './UserList.tsx';
 
+const isWideScreen = () => matchMedia('(min-width: 801px)').matches;
+
 const errorTexts: Record<ActionError, string> = {
   invalid: 'Так сделать нельзя.',
   forbidden: 'Это может делать только мастер.',
@@ -62,7 +64,10 @@ export function PartyPage({ partyId }: { partyId: string }) {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set(),
   );
-  const [panel, setPanel] = useState<Panel | null>('characters');
+  const [panel, setPanel] = useState<Panel | null>(() =>
+    isWideScreen() ? 'characters' : null,
+  );
+  const [isSidebarOpen, setIsSidebarOpen] = useState(isWideScreen);
   const [propertiesRequest, setPropertiesRequest] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const [focus, setFocus] = useState<Focus | null>(null);
@@ -174,6 +179,7 @@ export function PartyPage({ partyId }: { partyId: string }) {
     stopFollowing();
     setFocus(null);
     setSelectedSheetId(id);
+    if (!isWideScreen()) setIsSidebarOpen(false);
   };
 
   const context: PartyContextValue = {
@@ -228,8 +234,15 @@ export function PartyPage({ partyId }: { partyId: string }) {
 
   return (
     <PartyContext value={context}>
-      <div className={styles.page}>
-        <aside className={styles.sidebar}>
+      <div className={styles.page} data-sidebar={isSidebarOpen || undefined}>
+        {isSidebarOpen && (
+          <button
+            className={styles.backdrop}
+            aria-label="Закрыть список листов"
+            onClick={() => setIsSidebarOpen(false)}
+          />
+        )}
+        <aside className={styles.sidebar} hidden={!isSidebarOpen}>
           <header className={styles.header}>
             <a href="/">Все партии</a>
             {renaming ? (
@@ -290,6 +303,8 @@ export function PartyPage({ partyId }: { partyId: string }) {
 
         <main className={styles.content}>
           <PartyHeader
+            isSidebarOpen={isSidebarOpen}
+            onSidebarToggle={() => setIsSidebarOpen(!isSidebarOpen)}
             title={sheet?.name ?? ''}
             followedName={followedUser?.name ?? null}
             isMaster={isMaster}
@@ -301,6 +316,12 @@ export function PartyPage({ partyId }: { partyId: string }) {
             onShow={() => sheetId && connection.current?.show(sheetId)}
             onStopFollowing={stopFollowing}
           />
+          {view.status === 'connecting' && (
+            <p className={styles.offline} role="status">
+              Нет связи с сервером, подключаемся снова. Изменения пока не
+              сохраняются.
+            </p>
+          )}
           <InitiativeBanner />
           <div className={styles.workspace}>
             <div className={styles.stage}>

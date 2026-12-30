@@ -71,5 +71,5 @@ export function getStats(character: Character, combat: Combat | null): string {
   if (!inCombat && role !== 'neutral') {
     parts.push(`Ин. ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)}`);
   }
-  return parts.join('  ');
+  return parts.join(' ');
 }

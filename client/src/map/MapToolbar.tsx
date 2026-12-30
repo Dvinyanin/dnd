@@ -1,5 +1,6 @@
 import styles from './MapToolbar.module.css';
-import { tools, type Tool } from './tools.ts';
+import { ToolIcon } from './ToolIcon.tsx';
+import { toolHints, tools, type Tool } from './tools.ts';
 
 const viewTools: Tool[] = ['pointer', 'marquee', 'ruler'];
 
@@ -31,22 +32,27 @@ export function MapToolbar({
       {(canDraw ? (Object.keys(tools) as Tool[]) : viewTools).map((name) => (
         <button
           key={name}
+          aria-label={tools[name]}
+          title={`${tools[name]}: ${toolHints[name]}`}
           aria-pressed={name === tool}
           onClick={() => onToolChange(name)}
         >
-          {tools[name]}
+          <ToolIcon name={name} />
         </button>
       ))}
       {canDraw && (
         <input
           type="color"
           aria-label="Цвет рисунков"
+          title="Цвет рисунков"
           value={color}
           onChange={(event) => onColorChange(event.target.value)}
         />
       )}
       {canDraw && canDelete && (
-        <button onClick={onDelete}>Стереть выбранное</button>
+        <button onClick={onDelete}>
+          <ToolIcon name="erase" /> Стереть выбранное
+        </button>
       )}
       {canDraw && hasDrawings && <button onClick={onClear}>Стереть всё</button>}
     </div>

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@dnd/shared": "*",
+    "@fontsource/alegreya-sc": "^6.0.2",
     "konva": "^10.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

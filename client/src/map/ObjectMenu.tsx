@@ -43,8 +43,9 @@ export function ObjectMenu({
     ? tokens[0]?.sizeFeet
     : undefined;
 
-  const item = (text: string, run: () => void) => (
+  const item = (text: string, run: () => void, variant?: 'danger') => (
     <button
+      data-variant={variant}
       onClick={() => {
         onClose();
         run();
@@ -128,7 +129,7 @@ export function ObjectMenu({
         {tokens.length > 0 && (
           <>
             {item('Убрать с карты', actions.unplace)}
-            {item('Удалить персонажа', actions.remove)}
+            {item('Удалить персонажа', actions.remove, 'danger')}
           </>
         )}
       </>

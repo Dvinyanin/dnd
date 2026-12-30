@@ -1,4 +1,14 @@
 .panel {
+  --background: #fbf4e2;
+  --panel: #efe3c6;
+  --hover: #e2d1a8;
+  --selected: #dcc896;
+  --border: #bfa878;
+  --text: #2d2018;
+  --muted: #69553c;
+  --accent: #8e2a22;
+  --error: #a3261b;
+
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 5;
@@ -6,7 +16,9 @@
   flex-direction: column;
   width: min(680px, 100%);
   border-left: 1px solid var(--border);
-  background: var(--panel);
+  color: var(--text);
+  color-scheme: light;
+  background: radial-gradient(ellipse at 50% 30%, #f6ecd3, #e6d6b0);
   box-shadow: -8px 0 24px rgb(0 0 0 / 40%);
 }
 
@@ -22,7 +34,8 @@
 .header h2 {
   flex: 1;
   overflow: hidden;
-  font-size: 18px;
+  font-size: 26px;
+  color: var(--accent);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -72,7 +85,10 @@
 
 .content h3 {
   margin: 6px 0 0;
-  font-size: 15px;
+  padding-bottom: 2px;
+  border-bottom: 2px solid var(--accent);
+  font-size: 19px;
+  color: var(--accent);
 }
 
 .content ul {

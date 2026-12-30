@@ -1,3 +1,4 @@
+import { PanelIcon } from '../icons/PanelIcon.tsx';
 import styles from './PartyHeader.module.css';
 
 export const panels = {
@@ -15,6 +16,8 @@ export type Panel = keyof typeof panels;
 export const masterPanels: Panel[] = ['bestiary', 'map', 'agent'];
 
 type PartyHeaderProps = {
+  isSidebarOpen: boolean;
+  onSidebarToggle: () => void;
   title: string;
   followedName: string | null;
   isMaster: boolean;
@@ -28,6 +31,8 @@ type PartyHeaderProps = {
 };
 
 export function PartyHeader({
+  isSidebarOpen,
+  onSidebarToggle,
   title,
   followedName,
   isMaster,
@@ -46,13 +51,18 @@ export function PartyHeader({
 
   return (
     <header className={styles.header}>
+      <button
+        className={styles.menu}
+        aria-label="Список листов и участников"
+        aria-expanded={isSidebarOpen}
+        title={
+          isSidebarOpen ? 'Скрыть список листов' : 'Показать список листов'
+        }
+        onClick={onSidebarToggle}
+      >
+        ☰
+      </button>
       <h2>{title}</h2>
-      {followedName !== null && (
-        <p className={styles.following} role="status">
-          Вы видите экран: {followedName}
-          <button onClick={onStopFollowing}>Перестать</button>
-        </p>
-      )}
       {canShow && (
         <button
           title={
@@ -65,14 +75,23 @@ export function PartyHeader({
           {isOpen ? 'Показать всем' : 'Открыть и показать всем'}
         </button>
       )}
+      {followedName !== null && (
+        <p className={styles.following} role="status">
+          Вы видите экран: {followedName}
+          <button onClick={onStopFollowing}>Перестать</button>
+        </p>
+      )}
       <nav className={styles.panels} aria-label="Панели">
         {visiblePanels.map((name) => (
           <button
             key={name}
+            aria-label={panels[name]}
+            title={panels[name]}
             aria-pressed={panel === name}
             onClick={() => onPanelChange(panel === name ? null : name)}
           >
-            {panels[name]}
+            <PanelIcon name={name} />
+            <span>{panels[name]}</span>
           </button>
         ))}
       </nav>

@@ -38,7 +38,6 @@ export function CombatPanel() {
   if (!combat && !isMaster) {
     return (
       <section>
-        <h3>Бой</h3>
         <p>Сейчас боя нет. Начинает его мастер.</p>
       </section>
     );
@@ -161,6 +160,7 @@ export function CombatPanel() {
             )}
             <button
               className={styles.next}
+              data-variant="primary"
               onClick={() => act({ type: 'combat.turn', step: 1 })}
             >
               {combat.round === 0 ? 'Первый ход' : 'Следующий ход'}

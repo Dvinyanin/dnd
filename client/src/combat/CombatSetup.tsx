@@ -45,7 +45,6 @@ export function CombatSetup() {
   if (here.length === 0) {
     return (
       <section>
-        <h3>Бой</h3>
         <p>Поставьте персонажей на карту, чтобы начать бой.</p>
       </section>
     );
@@ -141,7 +140,7 @@ export function CombatSetup() {
         </label>
       )}
       <button
-        className={styles.roll}
+        data-variant="primary"
         disabled={fighters.length === 0}
         onClick={start}
       >

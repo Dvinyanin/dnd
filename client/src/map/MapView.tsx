@@ -53,6 +53,7 @@ import {
   toLinePoints,
 } from './shapes.ts';
 import { getLabelFeet, Token } from './Token.tsx';
+import { ToolIcon } from './ToolIcon.tsx';
 import type { Tool } from './tools.ts';
 import { useImage } from './use-image.ts';
 import { useObjectMoves } from './use-object-moves.ts';
@@ -80,6 +81,7 @@ type PointerEventHandler = (
 ) => void;
 
 const wheelSpeed = 0.0015;
+const zoomStep = 1.35;
 const minCellPixels = 4;
 const minGesturePixels = 6;
 const minStatsPixels = 48;
@@ -349,6 +351,12 @@ export function MapView({
     const lines = event.evt.deltaMode === 1 ? 33 : 1;
     const factor = Math.exp(-event.evt.deltaY * lines * wheelSpeed);
     moveCamera(zoomAt(camera, pointer, factor));
+  };
+
+  const zoomBy = (factor: number) => {
+    if (!camera || !size) return;
+    const center = { x: size.width / 2, y: size.height / 2 };
+    moveCamera(zoomAt(camera, center, factor));
   };
 
   const handleStageDragStart = (event: Konva.KonvaEventObject<DragEvent>) => {
@@ -762,9 +770,29 @@ export function MapView({
           onClose={closeMenu}
         />
       )}
-      <button className={styles.fit} onClick={() => moveCamera(null)}>
-        Показать всю карту
-      </button>
+      <div className={styles.zoom} role="group" aria-label="Масштаб">
+        <button
+          title="Отдалить"
+          aria-label="Отдалить"
+          onClick={() => zoomBy(1 / zoomStep)}
+        >
+          <ToolIcon name="zoomOut" />
+        </button>
+        <button
+          title="Приблизить"
+          aria-label="Приблизить"
+          onClick={() => zoomBy(zoomStep)}
+        >
+          <ToolIcon name="zoomIn" />
+        </button>
+        <button
+          title="Показать всю карту"
+          aria-label="Показать всю карту"
+          onClick={() => moveCamera(null)}
+        >
+          <ToolIcon name="fit" />
+        </button>
+      </div>
     </div>
   );
 }

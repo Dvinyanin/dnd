@@ -36,38 +36,52 @@ export function HomePage() {
   };
 
   return (
-    <CenteredCard title="Партии D&D">
-      {parties && !parties.ok && (
-        <p className={styles.error} role="alert">
-          Список партий не загрузился. Обновите страницу.
-        </p>
-      )}
-      {parties?.ok && parties.data.length > 0 && (
-        <section className={styles.parties}>
-          <h2>Мои партии</h2>
-          <ul>
-            {parties.data.map((party) => (
-              <li key={party.id}>
-                <a href={`/p/${party.id}`}>{party.name}</a>
-                <small>{getRoleText(party)}</small>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <NameForm
-        label="Название новой партии"
-        submitText="Создать"
-        disabled={creating}
-        onSubmit={handleCreate}
-      />
-      {failedStatus !== null && (
-        <p className={styles.error} role="alert">
-          {getErrorText(failedStatus)}
-        </p>
-      )}
-      <ImportParty />
-      <AccountSection />
+    <CenteredCard title="Партии D&D" wide>
+      <div className={styles.columns}>
+        <div className={styles.column}>
+          {parties && !parties.ok && (
+            <p className={styles.error} role="alert">
+              Список партий не загрузился. Обновите страницу.
+            </p>
+          )}
+          {parties?.ok && parties.data.length === 0 && (
+            <p>
+              Партий пока нет. Создайте свою или попросите мастера прислать
+              приглашение.
+            </p>
+          )}
+          {parties?.ok && parties.data.length > 0 && (
+            <section className={styles.parties}>
+              <h2>Мои партии</h2>
+              <ul>
+                {parties.data.map((party) => (
+                  <li key={party.id}>
+                    <a href={`/p/${party.id}`}>
+                      <span>{party.name}</span>
+                      <small>{getRoleText(party)}</small>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <NameForm
+            label="Название новой партии"
+            submitText="Создать"
+            disabled={creating}
+            onSubmit={handleCreate}
+          />
+          {failedStatus !== null && (
+            <p className={styles.error} role="alert">
+              {getErrorText(failedStatus)}
+            </p>
+          )}
+          <ImportParty />
+        </div>
+        <div className={styles.column}>
+          <AccountSection />
+        </div>
+      </div>
       <UpdatedAt />
     </CenteredCard>
   );

@@ -1,14 +1,18 @@
 :root {
   color-scheme: dark;
-  --background: #14171c;
-  --panel: #1c2128;
-  --hover: #272e38;
-  --selected: #33404f;
-  --border: #323a45;
-  --text: #e6e9ed;
-  --muted: #98a2b0;
-  --accent: #e0a84c;
-  --error: #f08a80;
+  --background: #15100c;
+  --panel: #221a14;
+  --hover: #33271c;
+  --selected: #45321f;
+  --border: #4d3c2b;
+  --text: #f0e6d2;
+  --muted: #b5a288;
+  --accent: #dca94b;
+  --error: #f5988a;
+  --primary: #8e2a22;
+  --primary-hover: #a6372d;
+  --primary-text: #fff3df;
+  --heading: 'Alegreya SC', Georgia, serif;
   font-family: system-ui, sans-serif;
   font-size: 15px;
   color: var(--text);
@@ -27,6 +31,14 @@ h1,
 h2,
 p {
   margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--heading);
+  font-weight: 700;
+  letter-spacing: 0.01em;
 }
 
 button,
@@ -53,12 +65,26 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   background: var(--hover);
 }
 
 button[aria-pressed='true'] {
   border-color: var(--accent);
+}
+
+button[data-variant='primary'] {
+  border-color: var(--accent);
+  color: var(--primary-text);
+  background: var(--primary);
+}
+
+button[data-variant='primary']:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+button[data-variant='danger'] {
+  color: var(--error);
 }
 
 button:disabled {

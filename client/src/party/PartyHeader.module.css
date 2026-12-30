@@ -2,19 +2,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 12px;
   min-height: 54px;
-  padding: 10px 16px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  container-type: inline-size;
 }
 
 .header h2 {
-  flex: 1;
-  min-width: 120px;
+  min-width: 0;
+  max-width: 320px;
   overflow: hidden;
-  font-size: 18px;
+  font-size: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.menu {
+  padding: 5px 10px;
 }
 
 .following {
@@ -30,9 +36,43 @@
 
 .panels {
   display: flex;
-  gap: 6px;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.panels button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-color: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.panels button:hover {
+  color: var(--text);
 }
 
 .panels button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
   background: var(--selected);
+}
+
+@container (max-width: 1060px) {
+  .panels button:not([aria-pressed='true']) span {
+    display: none;
+  }
+}
+
+@container (max-width: 560px) {
+  .panels {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .panels button span {
+    display: none;
+  }
 }

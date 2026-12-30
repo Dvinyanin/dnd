@@ -1,6 +1,7 @@
 import type { Character } from '@dnd/shared';
 import type Konva from 'konva';
 import { Circle, Group, Image, Line, Path, Rect, Text } from 'react-konva';
+import { getHpColor } from '../characters/hp-color.ts';
 import { iconViewSize, useIconPath } from '../icons/use-icon-path.ts';
 import type { Point } from './camera.ts';
 import { useImage } from './use-image.ts';
@@ -124,7 +125,7 @@ export function Token({
       )}
       <Circle
         radius={28}
-        fill="#1c2128"
+        fill="#201812"
         stroke={color}
         strokeWidth={3}
         {...(hidden && { dash: [8, 6] })}
@@ -171,7 +172,7 @@ export function Token({
           y={26}
           width={(56 * hp) / maxHp}
           height={6}
-          fill="#59e1ac"
+          fill={getHpColor(hp, maxHp)}
         />
         <Group y={34} scaleX={labelScale} scaleY={labelScale}>
           <Text
@@ -197,7 +198,7 @@ export function Token({
               align="center"
               wrap="none"
               fontFamily="system-ui, sans-serif"
-              fontSize={12}
+              fontSize={10}
               fill="#ffcf7e"
               stroke="#14171c"
               strokeWidth={3}

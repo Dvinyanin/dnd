@@ -29,20 +29,6 @@ export function AccountSection() {
   return (
     <>
       <section className={styles.section}>
-        <h2>Пригласить на сайт</h2>
-        <p>
-          По ссылке один человек сможет зарегистрироваться и создавать свои
-          партии. Чтобы позвать в партию, откройте её и панель «Участники».
-        </p>
-        <LinkButton
-          path="/api/invites"
-          page="invite"
-          text="Создать приглашение"
-          label="Ссылка-приглашение"
-        />
-      </section>
-      {user.isSystem && <PasswordResetSection />}
-      <section className={styles.section}>
         <h2>Аккаунт</h2>
         {editing === 'name' ? (
           <NameInput
@@ -92,6 +78,20 @@ export function AccountSection() {
         )}
         <button onClick={handleSignOut}>Выйти</button>
       </section>
+      <section className={styles.section}>
+        <h2>Пригласить на сайт</h2>
+        <p>
+          По ссылке один человек сможет зарегистрироваться и создавать свои
+          партии. Чтобы позвать в партию, откройте её и панель «Участники».
+        </p>
+        <LinkButton
+          path="/api/invites"
+          page="invite"
+          text="Создать приглашение"
+          label="Ссылка-приглашение"
+        />
+      </section>
+      {user.isSystem && <PasswordResetSection />}
     </>
   );
 }

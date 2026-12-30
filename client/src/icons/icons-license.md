@@ -1,8 +1,10 @@
-# Sources of icon-paths.json
+# Sources of icon-paths.json, panel-icon-paths.ts and favicon.svg
 
 The icons are taken from https://game-icons.net (https://github.com/game-icons/icons) under the Creative Commons Attribution 3.0 Unported license: https://creativecommons.org/licenses/by/3.0/.
 
 The icons were changed: the black background is removed, and the app paints them with the color of a character.
+
+Icons of the panels: crossed-swords, crystal-ball, dragon-head, treasure-map and visored-helm by Lorc; dice-twenty-faces-twenty (also the site icon) and three-friends by Delapouite.
 
 Icons made by:
 

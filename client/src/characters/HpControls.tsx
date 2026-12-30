@@ -25,10 +25,18 @@ export function HpControls({ ids }: { ids: string[] }) {
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => event.key === 'Enter' && apply(1)}
       />
-      <button disabled={amount === null} onClick={() => apply(1)}>
+      <button
+        data-variant="danger"
+        disabled={amount === null}
+        onClick={() => apply(1)}
+      >
         Урон
       </button>
-      <button disabled={amount === null} onClick={() => apply(-1)}>
+      <button
+        className={styles.heal}
+        disabled={amount === null}
+        onClick={() => apply(-1)}
+      >
         Лечение
       </button>
     </div>

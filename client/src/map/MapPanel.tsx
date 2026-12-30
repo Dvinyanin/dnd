@@ -163,7 +163,9 @@ export function MapPanel({
         <button onClick={onReplace}>
           {plan ? 'Заменить картинкой' : 'Заменить'}
         </button>
-        <button onClick={onRemove}>Убрать карту</button>
+        <button data-variant="danger" onClick={onRemove}>
+          Убрать карту
+        </button>
       </section>
     </SidePanel>
   );

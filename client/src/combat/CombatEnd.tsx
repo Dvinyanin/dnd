@@ -81,7 +81,7 @@ export function CombatEnd({ participants, onCancel }: CombatEndProps) {
         ))}
       </div>
       <button
-        className={styles.roll}
+        data-variant="primary"
         disabled={share === 0}
         onClick={endWithExperience}
       >

@@ -163,8 +163,13 @@ function MonsterDetails({ monster }: { monster: Monster }) {
           value={count}
           onChange={(event) => setCount(event.target.value)}
         />
-        <button disabled={total === null} onClick={handleAdd}>
-          Добавить в персонажи
+        <button
+          data-variant="primary"
+          title="Появится в панели «Персонажи»"
+          disabled={total === null}
+          onClick={handleAdd}
+        >
+          Добавить
         </button>
       </div>
       {monster.link && (

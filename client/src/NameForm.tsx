@@ -27,13 +27,12 @@ export function NameForm({
       <label className={styles.label}>
         {label}
         <input
-          autoFocus
           maxLength={100}
           value={value}
           onChange={(event) => setValue(event.target.value)}
         />
       </label>
-      <button type="submit" disabled={disabled || !name}>
+      <button type="submit" data-variant="primary" disabled={disabled || !name}>
         {submitText}
       </button>
     </form>

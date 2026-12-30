@@ -64,7 +64,9 @@ export function InvitePage({ token, user, onSignIn }: InvitePageProps) {
             <p>
               {invitedBy} приглашает вас. Вы вошли как {user.name}.
             </p>
-            <button onClick={accept}>Присоединиться</button>
+            <button data-variant="primary" onClick={accept}>
+              Присоединиться
+            </button>
           </>
         ) : (
           <>

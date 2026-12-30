@@ -88,3 +88,5 @@ npm start
 Бестиарий и справочник заклинаний сделаны по System Reference Document 5.1 © Wizards of the Coast LLC, лицензия [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/legalcode). Перевод неофициальный, описания сокращены. Подробнее: [bestiary-license.md](shared/src/bestiary-license.md) и [spells-license.md](shared/src/spells-license.md). Ссылки на полные описания ведут на [dnd.su](https://dnd.su), тексты оттуда не копировались.
 
 Иконки персонажей и существ взяты с [game-icons.net](https://game-icons.net), лицензия [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), авторы Lorc, Delapouite и другие. Полный список: [icons-license.md](client/src/icons/icons-license.md).
+
+Шрифт заголовков — [Alegreya SC](https://github.com/huertatipografica/Alegreya), лицензия SIL Open Font License 1.1.

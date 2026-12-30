@@ -41,7 +41,6 @@ export function MembersPanel() {
   return (
     <>
       <section>
-        <h3>Участники</h3>
         <ul className={styles.members} aria-label="Участники">
           {members.map((member) => (
             <li key={member.id}>

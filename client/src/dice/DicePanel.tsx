@@ -25,7 +25,6 @@ export function DicePanel() {
   return (
     <>
       <section>
-        <h3>Кубики</h3>
         <div className={styles.options}>
           <label>
             Сколько

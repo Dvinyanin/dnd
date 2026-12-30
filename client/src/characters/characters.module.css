@@ -29,8 +29,8 @@
   list-style: none;
 }
 
-.characters {
-  max-height: 45vh;
+.characters[data-limited] {
+  max-height: 42vh;
   overflow-y: auto;
 }
 
@@ -68,7 +68,7 @@
   height: 30px;
   border: 2px solid;
   border-radius: 50%;
-  background: #1c2128;
+  background: #201812;
   font-size: 13px;
   font-weight: bold;
   overflow: hidden;
@@ -115,7 +115,6 @@
 .hpTrack > span {
   display: block;
   height: 100%;
-  background: #59c99c;
 }
 
 .form {
@@ -165,13 +164,18 @@
   background: var(--selected);
 }
 
-.characters details + details {
+.squad {
+  position: relative;
+}
+
+.squad + .squad {
   margin-top: 8px;
 }
 
 .characters summary {
-  padding: 4px 0;
+  padding: 5px 104px 5px 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .characters summary small {
@@ -180,16 +184,34 @@
 }
 
 .squadButtons {
+  position: absolute;
+  top: 0;
+  right: 4px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 4px;
 }
 
 .squadButtons button {
-  padding: 2px 8px;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 7px;
+  border-color: transparent;
   color: var(--muted);
+}
+
+.squadButtons button:hover,
+.squadButtons button[aria-pressed='true'] {
+  border-color: transparent;
+  color: var(--accent);
+}
+
+.buttons button {
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+.hpControls .heal {
+  color: #7fd39c;
 }
 
 .item[data-hidden] {
