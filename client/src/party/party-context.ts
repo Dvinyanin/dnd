@@ -30,6 +30,7 @@ export type PartyContextValue = {
   lives: Record<string, Live>;
   sheetId: string | null;
   selectedIds: ReadonlySet<string>;
+  followedId: string | null;
   followedLive: Live | null;
   act: SendAction;
   sendLive: SendLive;

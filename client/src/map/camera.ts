@@ -2,6 +2,8 @@ import type { LiveArea } from '@dnd/shared';
 
 export type Point = { x: number; y: number };
 
+export type Area = Omit<LiveArea, 'time'>;
+
 export type Size = { width: number; height: number };
 
 export type Camera = Point & {
@@ -21,11 +23,7 @@ export function fitCamera(view: Size, image: Size): Camera {
   };
 }
 
-export function getArea(
-  camera: Camera,
-  view: Size,
-  widthFeet: number,
-): LiveArea {
+export function getArea(camera: Camera, view: Size, widthFeet: number): Area {
   const pixelsPerFoot = camera.zoom / widthFeet;
   return {
     x: -camera.x / pixelsPerFoot,
@@ -35,11 +33,7 @@ export function getArea(
   };
 }
 
-export function showArea(
-  area: LiveArea,
-  view: Size,
-  widthFeet: number,
-): Camera {
+export function showArea(area: Area, view: Size, widthFeet: number): Camera {
   const pixelsPerFoot = Math.min(
     view.width / area.width,
     view.height / area.height,

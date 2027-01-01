@@ -19,6 +19,7 @@ export function useOwnCursor(
       sheetId,
       x: (point.x - x) / pixelsPerFoot,
       y: (point.y - y) / pixelsPerFoot,
+      time: performance.now(),
     });
   };
   const sendLatest = useRef(send);

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { ConnectedUser } from '@dnd/shared';
+import type { ConnectedUser, Cursor } from '@dnd/shared';
 import Konva from 'konva';
 import { Group, Label, Layer, Path, Tag, Text } from 'react-konva';
 import { getCursorColor } from '../party/cursor-color.ts';
 import type { CursorStore } from '../party/cursor-store.ts';
+import { createMotionTrack } from './motion-track.ts';
 
 type CursorShapeProps = {
-  x: number;
-  y: number;
+  cursor: Cursor;
   name: string;
   color: string;
   pixelsPerFoot: number;
@@ -20,21 +20,27 @@ type CursorsLayerProps = {
   pixelsPerFoot: number;
 };
 
-const moveSeconds = 0.08;
-
-function CursorShape({ x, y, name, color, pixelsPerFoot }: CursorShapeProps) {
+function CursorShape({ cursor, name, color, pixelsPerFoot }: CursorShapeProps) {
   const ref = useRef<Konva.Group>(null);
-  const [start] = useState({ x, y });
+  const [start] = useState({ x: cursor.x, y: cursor.y });
+  const [track] = useState(() => createMotionTrack(['x', 'y']));
 
   useEffect(() => {
+    track.add(cursor, performance.now());
     const node = ref.current;
-    if (!node || (node.x() === x && node.y() === y)) return;
-    const tween = new Konva.Tween({ node, x, y, duration: moveSeconds });
-    tween.play();
+    if (!node) return;
+    const animation = new Konva.Animation(() => {
+      const state = track.getState(performance.now());
+      if (!state) return false;
+      node.position(state.values);
+      if (!state.isMoving) animation.stop();
+      return true;
+    }, node.getLayer());
+    animation.start();
     return () => {
-      tween.destroy();
+      animation.stop();
     };
-  }, [x, y]);
+  }, [cursor, track]);
 
   return (
     <Group
@@ -80,8 +86,7 @@ export function CursorsLayer({
         return (
           <CursorShape
             key={id}
-            x={cursor.x}
-            y={cursor.y}
+            cursor={cursor}
             name={name}
             color={getCursorColor(userId)}
             pixelsPerFoot={pixelsPerFoot}

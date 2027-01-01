@@ -240,7 +240,7 @@ test('others see what a user is doing, including those who join later', async ()
   const live = {
     ...emptyLive,
     sheetId: 'sheet-0001',
-    area: { x: 0, y: 0, width: 50, height: 30 },
+    area: { x: 0, y: 0, width: 50, height: 30, time: 1 },
   };
   ann.client.emit('live', live);
   await vi.waitFor(() =>
@@ -266,7 +266,7 @@ test('players see a cursor only where it gives nothing away', async () => {
   await act({ ...goblin, character: { ...goblin.character, hidden: true } });
 
   const move = async (x: number, isSeen: boolean) => {
-    const cursor = { sheetId: 'sheet-0001', x, y: 5 };
+    const cursor = { sheetId: 'sheet-0001', x, y: 5, time: x };
     master.client.emit('cursor', cursor);
     await vi.waitFor(() =>
       expect(other.onCursor).toHaveBeenLastCalledWith(master.clientId, cursor),

@@ -15,6 +15,7 @@ export const liveSchema = z.strictObject({
       y: coordinateSchema,
       width: z.number().positive().max(100_000_000),
       height: z.number().positive().max(100_000_000),
+      time: z.number().nonnegative(),
     })
     .nullable(),
   drag: z
@@ -33,6 +34,7 @@ export const cursorSchema = z.strictObject({
   sheetId: idSchema,
   x: coordinateSchema,
   y: coordinateSchema,
+  time: z.number().nonnegative(),
 });
 
 export type Cursor = z.infer<typeof cursorSchema>;

@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vite-plus/test';
 import { createCursorStore } from './cursor-store.ts';
 
-const cursor = { sheetId: 'sheet-0001', x: 1, y: 2 };
+const cursor = { sheetId: 'sheet-0001', x: 1, y: 2, time: 3 };
 
 test('cursors are added, removed and dropped with their users', () => {
   const store = createCursorStore();

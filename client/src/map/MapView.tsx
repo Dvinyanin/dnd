@@ -58,6 +58,7 @@ import type { Tool } from './tools.ts';
 import { useImage } from './use-image.ts';
 import { useObjectMoves } from './use-object-moves.ts';
 import { useOwnCursor } from './use-own-cursor.ts';
+import { useSmoothArea } from './use-smooth-area.ts';
 import { useSize } from './use-size.ts';
 
 type MapViewProps = {
@@ -184,8 +185,12 @@ export function MapView({
   const selectedTokens = tokens.filter(({ id }) => selectedIds.has(id));
   const selectedDrawings = drawings.filter(({ id }) => selectedIds.has(id));
 
-  if (size && followedLive?.area && followedLive.sheetId === sheet.id) {
-    const followedCamera = showArea(followedLive.area, size, widthFeet);
+  const followedArea = useSmoothArea(
+    party.followedId,
+    followedLive?.sheetId === sheet.id ? followedLive.area : null,
+  );
+  if (size && followedArea) {
+    const followedCamera = showArea(followedArea, size, widthFeet);
     if (!isSameCamera(followedCamera, movedCamera)) {
       setMovedCamera(followedCamera);
     }
@@ -209,7 +214,8 @@ export function MapView({
   const areaKey = area && JSON.stringify(area);
 
   useEffect(() => {
-    if (areaKey) sendLive({ area: JSON.parse(areaKey) });
+    if (!areaKey) return;
+    sendLive({ area: { ...JSON.parse(areaKey), time: performance.now() } });
   }, [areaKey, sendLive]);
 
   useEffect(

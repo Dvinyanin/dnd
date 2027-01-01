@@ -194,6 +194,7 @@ export function PartyPage({ partyId }: { partyId: string }) {
     lives: view.lives,
     sheetId,
     selectedIds,
+    followedId: followedUser?.id ?? null,
     followedLive: followedLive ?? null,
     act,
     sendLive,
